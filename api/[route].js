@@ -1,3 +1,5 @@
+import {configured,recover} from '../lib/supabase-auth.js';
+import {resetLinkedPassword} from '../lib/accounts.js';
 import {reserve, reserveUpload, readCost} from '../lib/r2-budget.js';
 import { cachedWorkspace } from '../lib/workspace-cache.js';
 import { browserId, claim } from '../lib/player-seat.js';
@@ -71,6 +73,7 @@ const getOnly = ['GET'],
   postOnly = ['POST'],
   both = ['GET', 'POST'];
 const methods = {
+  'auth-forgot':postOnly, 'auth-reset':postOnly,
   'auth-login': postOnly,
   'auth-me': getOnly,
   session: postOnly,
@@ -151,7 +154,7 @@ export default async function handler(req, res) {
     }
     await prepareBrowserSession(req, res, {
       verify: ![
-        'auth-login',
+        'auth-forgot','auth-reset','auth-login',
         'session',
         'admin-session',
         'register',
@@ -182,6 +185,8 @@ export default async function handler(req, res) {
     if (route === 'health' && method === 'GET')
       return res.json({
         service: 'signage',
+        supabaseAuthConfigured:configured(),
+        supabaseAdminConfigured:configured() && Boolean(process.env.SUPABASE_ADMIN_ID),
         databaseConfigured: Boolean(process.env.DATABASE_URL),
         storageConfigured: Boolean(req.databaseBound || process.env.DATABASE_URL),
         r2MediaConfigured: Boolean(r2Config()),
@@ -189,6 +194,13 @@ export default async function handler(req, res) {
 
         weatherConfigured: Boolean(process.env.WEATHER_API_KEY),
       });
+    if(route==='auth-forgot'||route==='auth-reset'){
+      if(!configured())fail('Email sign-in has not been configured.',503);
+      await limitPublicRequest(req,res,route==='auth-forgot'?'recovery':'login');
+      if(route==='auth-forgot')await recover(b.email);
+      else {await resetLinkedPassword(b);clearBrowserCookie(res);}
+      return res.json({ok:true});
+    }
     if (route === 'auth-me') {
       const {global, studio, platformOnly, ownProfile} = await authorize(req,false,true);
       return res.json({administrator: !!global, studio: studio ?? null,

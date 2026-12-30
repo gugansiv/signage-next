@@ -1,8 +1,7 @@
 # Ligera Studio
  
-[Ubuntu replica setup](gateway/UBUNTU.md) · [Supabase login and user API](docs/LOGIN.md)
+[Ubuntu replica setup](gateway/UBUNTU.md) · [Login API](docs/LOGIN.md) · [Supabase Auth rollout](docs/SUPABASE.md)
 
-See [Ubuntu installation](gateway/UBUNTU.md) and [Supabase account API](docs/LOGIN.md).
 
 ## Studio guide
 

@@ -1,3 +1,4 @@
+import { linked } from './auth-ui.js';
 import { confirmsBusinessName } from '../lib/business-name.js';
 export function businessCRM({ api, esc, btn, label, form, dialog, modal, notice }) {
   let directory,
@@ -320,10 +321,11 @@ export function businessCRM({ api, esc, btn, label, form, dialog, modal, notice 
   async function passwords(id) {
     const business = directory.studios.find((s) => s.id === id);
     if (!business) return;
-    const { users, version } = await api('accounts', undefined, id);
+    const { users: members, version } = await api('accounts', undefined, id);
+    const users=members.filter(u=>!linked(u));
     const title = 'Change password · ' + business.name;
     if (!users.length) {
-      dialog(title, '<p>This business has no owner or employee logins.</p>');
+      dialog(title, members.length ? '<p>These accounts use email sign-in. Use Forgot password on the sign-in page to request a reset link.</p>' : '<p>This business has no owner or employee logins.</p>');
       return;
     }
     const choices = users
@@ -344,6 +346,7 @@ export function businessCRM({ api, esc, btn, label, form, dialog, modal, notice 
       name +
       '" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>';
     const fields =
+      (members.length!==users.length?'<p>Linked accounts reset their passwords by email from the sign-in page.</p>':'') +
       label(
         'Account',
         '<select name="account" required><option value="">Choose an account</option>' +

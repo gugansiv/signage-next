@@ -1,6 +1,6 @@
 # Studio login and user management
 
-The Cloudflare Worker uses the existing Studio accounts in Supabase PostgreSQL. Studio verifies salted scrypt hashes and manages sessions. These accounts do not appear in Supabase Auth → Users. No password migration or second user directory is required.
+Studio stores business membership and permissions in Supabase PostgreSQL and issues four-hour sessions. Existing accounts use salted scrypt hashes until they complete [Supabase Auth enrollment](SUPABASE.md). Verified linked accounts use Supabase Auth for password checks.
 
 ## Production setup
 
@@ -56,3 +56,15 @@ await studio('users', {version:updated.version, action:'disable', id:member.id})
 ```
 
 Existing members also support enable, password, permissions and details actions with id and the latest version. Password changes and disabling invalidate prior member sessions. Permanent deleteTeam requires a platform administrator, a non-founder team ID and confirmation matching the username. For HTTP 409 reload the directory and review changes. For 401 sign in again, for 403 check owner permissions and selected business, and for 429 wait before retrying. For 503 check Worker configuration and database readiness.
+
+## Supabase Auth mode
+
+Check /api/health for supabaseAuthConfigured and supabaseAdminConfigured. Once enabled, /api/auth/login accepts either the linked email or Studio username in the username field. When the administrator UUID is configured, /api/admin-session requires email and password. An ordinary Studio account cannot sign in as administrator.
+
+- POST /api/auth/forgot-password with email to request a recovery email.
+- POST /api/auth/reset-password with token_hash, type (invite or recovery) and password to redeem a single-use link. Use 15 or more characters for administrators. Sign in again afterwards.
+- POST /api/auth/users with action invite, version, username, email and permissions for new team members. Replace create in the example above with invite, remove password and add email.
+- For an existing account send action link, version, id and email. Only platform administrators can link a business owner. The old username and password work until the link is redeemed. After acceptance, the old hash is removed and prior Studio sessions are invalidated.
+- New business registration requires email confirmation. Administrator-created businesses use invitations.
+
+Disabling or removing a member revokes their Studio access. It leaves the separate Supabase identity intact. Retire identities through Supabase after checking for other uses. If a directory update conflicts after an invitation was sent, reconcile that identity in Supabase before retrying. A provider account without a matching Studio record cannot access a business.

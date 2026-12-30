@@ -227,3 +227,6 @@ footer a {
     padding: 22px 18px;
   }
 }
+
+#email-entry {margin-bottom:18px}
+#forget {display:inline-block}

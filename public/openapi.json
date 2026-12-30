@@ -116,6 +116,11 @@
                     "type": "string",
                     "format": "password",
                     "maxLength": 256
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "Required when Supabase administrator sign-in is enabled"
                   }
                 }
               },
@@ -125,7 +130,7 @@
             }
           }
         },
-        "description": "Supply the password. Omit username. Studio web clients use x-studio-browser: 1 to receive a secure session cookie instead of a bearer token."
+        "description": "Omit username. Supply the administrator password and, if Supabase administrator login is enabled, the verified administrator email."
       }
     },
     "/api/session": {
@@ -980,6 +985,99 @@
           },
           "401": {
             "description": "Sign in again"
+          }
+        }
+      }
+    },
+    "/api/auth/forgot-password": {
+      "post": {
+        "summary": "Request a password recovery email",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request accepted"
+          },
+          "400": {
+            "description": "Invalid request or expired link"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "503": {
+            "description": "Email service unavailable"
+          }
+        }
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "summary": "Accept a team invitation or reset a linked account password",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "type",
+                  "token_hash",
+                  "password"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "invite",
+                      "recovery"
+                    ]
+                  },
+                  "token_hash": {
+                    "type": "string",
+                    "format": "password"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "minLength": 12,
+                    "maxLength": 256
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request accepted"
+          },
+          "400": {
+            "description": "Invalid request or expired link"
+          },
+          "429": {
+            "description": "Too many requests"
+          },
+          "503": {
+            "description": "Email service unavailable"
           }
         }
       }

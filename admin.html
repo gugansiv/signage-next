@@ -24,6 +24,10 @@
         <p id="hint">Use your administrator password.</p>
         <form method="post" action="/api/admin-session">
           <div id="credentials">
+            <div id="email-entry" hidden>
+              <label for="admin-email">Administrator email</label>
+              <input id="admin-email" name="email" type="email" autocomplete="username" maxlength="254" disabled>
+            </div>
             <label for="password">Administrator password</label>
             <div class="field">
               <input
@@ -41,6 +45,7 @@
           <button id="submit" type="submit" disabled>
             Sign in as administrator <span aria-hidden="true">→</span>
           </button>
+          <a hidden id="forget" href="/#forgot-password">Forgot password?</a>
           <noscript>Enable JavaScript to sign in.</noscript>
         </form>
         <footer>Business owner or team member? <a href="/">Sign in to Studio</a></footer>

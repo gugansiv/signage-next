@@ -1,3 +1,4 @@
+import { authSettings, linked, recoveryUI } from './auth-ui.js';
 import './studio-polish.css';
 import './evening-sunshine.css';
 import { avatarEditor, showAvatar } from './profile-avatar.js';
@@ -29,6 +30,16 @@ const $ = (s) => document.querySelector(s),
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
     );
+const recovery = recoveryUI({form, dialog, label});
+let emailAuth = false;
+authSettings.then(({enabled})=>{
+  emailAuth = enabled;
+  if(enabled){
+    $('#account-label').textContent='Email or username';
+    $('#forgot-password').hidden=false;
+    if(tab==='Accounts' && state && !modal.open) draw();
+  }
+});
 let quickPair = location.hash === '#pair';
 let scannedCode = new URLSearchParams(location.hash.slice(1)).get('connect');
 let token = sessionStorage.getItem('studioSession'),
@@ -589,7 +600,7 @@ function draw(dashboard) {
   }
   if (tab === 'Accounts' && state.role === 'owner') {
     panel.innerHTML =
-      heading('Accounts', btn('newAccount', 'Create account')) +
+      heading('Accounts', btn('newAccount', emailAuth ? 'Invite team member' : 'Create account')) +
       '<p>Choose what each team member can change in this business. All team accounts can view the studio dashboard and its content.</p><div class="box" id="account-list" aria-live="polite">Loading accounts…</div>';
     loadAccounts().catch((e) => {
       if ($('#account-list')) $('#account-list').textContent = e.message;
@@ -787,7 +798,7 @@ function registerBusiness(fd, route = 'register') {
   }
   return api(route, details);
 }
-function businessFields() {
+function businessFields(invite = false) {
   return (
     '<p>All fields are required.</p>' +
     label('Business name', field('business')) +
@@ -803,14 +814,14 @@ function businessFields() {
       'Owner email address',
       '<input type="email" name="email" maxlength="254" autocomplete="email" required>'
     ) +
-    label(
+    (invite ? '<p>The owner will receive an invitation by email to choose a password.</p>' : label(
       'Owner password · at least 12 characters',
       '<input type="password" name="password" minlength="12" maxlength="256" autocomplete="new-password" required>'
     ) +
     label(
       'Confirm owner password',
       '<input type="password" name="confirmPassword" minlength="12" maxlength="256" autocomplete="new-password" required>'
-    )
+    ))
   );
 }
 const field = (name, value = '') =>
@@ -828,6 +839,7 @@ async function loadAccounts() {
           esc(u.displayName ? u.displayName + ' (' + u.username + ')' : u.username) +
           '</b><p>' +
           (u.enabled ? 'Active' : 'Disabled') +
+          (linked(u) ? ' · ' + esc(u.email || 'Email linked') : '') +
           ' · ' +
           (u.founder
             ? 'Business owner'
@@ -839,7 +851,9 @@ async function loadAccounts() {
             ? btn('myProfile', 'Edit my account')
             : btn('editDetails', 'Edit account', u.id) +
               ' ' +
-              btn('resetAccount', 'Reset password', u.id) +
+              (linked(u) ? btn('sendReset', 'Email password reset', u.id) :
+                btn('resetAccount', 'Reset password', u.id) +
+                (emailAuth ? ' ' + btn('linkAccount','Link email',u.id) : '')) +
               ' ' +
               (u.founder ? '' : btn('editAccess', 'Edit permissions', u.id)) +
               ' ' +
@@ -857,7 +871,10 @@ async function accountForm(action, id) {
   if (!accountList) await loadAccounts();
   const user = accountList.users.find((u) => u.id === id);
   const create = action === 'newAccount',
-    password = create || action === 'resetAccount';
+    invite = create && (await authSettings).enabled,
+    linking = action === 'linkAccount',
+    password = (create && !invite) || action === 'resetAccount';
+  if(action==='sendReset') return recovery.forgot(user.email);
   const choosing = create || action === 'editAccess';
   const accessFields = choosing
     ? '<fieldset><legend>Account permissions</legend><p>Leave all unchecked for view-only access.</p>' +
@@ -867,7 +884,7 @@ async function accountForm(action, id) {
             '<label><span><input type="checkbox" name="permission" value="' +
             p +
             '" ' +
-            ((user?.permissions ?? allAccess).includes(p) ? 'checked' : '') +
+            ((user?.permissions ?? (invite ? [] : allAccess)).includes(p) ? 'checked' : '') +
             '> ' +
             capabilities[p] +
             '</span></label>'
@@ -877,14 +894,16 @@ async function accountForm(action, id) {
     : '';
   const operation = {
     editAccess: 'permissions',
-    newAccount: 'create',
+    newAccount: invite ? 'invite' : 'create',
+    linkAccount: 'link',
     resetAccount: 'password',
     disableAccount: 'disable',
     enableAccount: 'enable',
   }[action];
   const title = create
-    ? 'Create account'
+    ? (invite ? 'Invite team member' : 'Create account')
     : {
+        link: 'Link email for ',
         permissions: 'Permissions for ',
         password: 'Reset password for ',
         disable: 'Disable ',
@@ -897,7 +916,10 @@ async function accountForm(action, id) {
           '<input name="username" minlength="3" maxlength="64" autocapitalize="none" required>'
         )
       : '') +
-    (password
+    (invite || linking
+      ? label('Email address','<input type="email" name="email" required autocomplete="off" maxlength="254">') +
+        (linking ? '<p>Check the address carefully. The recipient can sign in to this account once they accept the invitation.</p>' : '')
+      : password
       ? label(
           'New password · at least 12 characters',
           '<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required>'
@@ -910,7 +932,7 @@ async function accountForm(action, id) {
             : 'This restores access for this account.') +
           '</p>');
   const version = accountList.version;
-  form(title, fields + accessFields, create ? 'Create team account' : 'Confirm', async (fd) => {
+  form(title, fields + accessFields, invite || linking ? 'Send invitation' : create ? 'Create team account' : 'Confirm', async (fd) => {
     await api('accounts', {
       action: operation,
       id,
@@ -920,7 +942,7 @@ async function accountForm(action, id) {
     });
     modal.close();
     await loadAccounts();
-    notice('Account updated.');
+    notice(invite || linking ? 'Invitation sent.' : 'Account updated.');
   });
 }
 async function editProfile(id) {
@@ -984,6 +1006,7 @@ async function editProfile(id) {
   }
 }
 function customerPassword(user) {
+  if(linked(user))return recovery.forgot(user.email);
   const field = (name, title) =>
     label(
       title,
@@ -1054,7 +1077,7 @@ function changeAdminPassword() {
 }
 async function act(action, id, kind) {
   if (action === 'customerPassword' && !state.global) return customerPassword(await api('profile'));
-  if (action === 'adminPassword' && state.global) return changeAdminPassword();
+  if (action === 'adminPassword' && state.global) return (await authSettings).admin ? recovery.forgot('',true) : changeAdminPassword();
   if (action === 'wifi' && state.wifiKey)
     return openLink({ secret: state.wifiKey, signal: (body) => api('kiosk', body) });
   if (action === 'crmPasswords' && state.global) return crm.passwords(id);
@@ -1086,11 +1109,11 @@ async function act(action, id, kind) {
   if (action === 'myProfile' || action === 'editDetails')
     return editProfile(action === 'myProfile' ? null : id);
   if (action === 'newBusiness' && state.global)
-    return form('Create a business', businessFields(), 'Create business', async (fd) => {
-      await registerBusiness(fd, 'create-business');
+    return form('Create a business', businessFields((await authSettings).enabled), 'Create business', async (fd) => {
+      const result=await registerBusiness(fd, 'create-business');
       modal.close();
       draw();
-      notice('Business created.');
+      notice(result.verificationRequired ? 'Business created. The owner was invited by email.' : 'Business created.');
     });
   if (action === 'openStudio' && state.global) {
     sessionStorage.setItem('selectedStudio', id);
@@ -1105,7 +1128,7 @@ async function act(action, id, kind) {
     return;
   }
   if (
-    ['editAccess', 'newAccount', 'resetAccount', 'disableAccount', 'enableAccount'].includes(action)
+    ['editAccess', 'newAccount', 'linkAccount', 'sendReset', 'resetAccount', 'disableAccount', 'enableAccount'].includes(action)
   )
     return accountForm(action, id);
   if (action === 'editScreen') {
@@ -1548,6 +1571,10 @@ $('#register-open').onclick = () =>
     'Create studio',
     async (fd) => {
       const result = await registerBusiness(fd);
+      if(result.verificationRequired) {
+        dialog('Check your email','<p>Use the verification link in your email, then sign in to Studio.</p>');
+        return;
+      }
       sessionStorage.removeItem('selectedStudio');
       token = result.token;
       sessionStorage.setItem('studioSession', token);
@@ -1556,7 +1583,7 @@ $('#register-open').onclick = () =>
     }
   );
 window.addEventListener('hashchange', () => {
-  if (location.hash !== '#pair') return;
+  if (recovery.openLink() || location.hash !== '#pair') return;
   quickPair = true;
   if (token) refresh().catch((e) => notice(e.message));
 });
@@ -1610,7 +1637,9 @@ async function restoreSession() {
   }
 }
 $('#restore-retry').onclick = restoreSession;
-if (location.pathname === '/admin/infrastructure' && !token) {sessionStorage.setItem('infrastructureReturn','1');location.replace('/admin');} else if (token) restoreSession();
+$('#forgot-password').onclick=()=>recovery.forgot($('#signin').elements.username.value.trim());
+const processingAuthLink=recovery.openLink();
+if (location.pathname === '/admin/infrastructure' && !token) {sessionStorage.setItem('infrastructureReturn','1');location.replace('/admin');} else if (token && !processingAuthLink) restoreSession();
 let refreshing = false,
   nextRefresh = 0,
   refreshFailures = 0;

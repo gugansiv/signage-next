@@ -9,9 +9,10 @@
       <h1>Signage <span>Studio</span></h1><p>Connect your displays, schedule playlists and see what’s playing at each location.</p></div>
     <form id="signin" method="post" action="/api/session">
       <h2>Sign in</h2><p>For business owners and team members</p>
-      <label>Account username<input name="username" required pattern=".*\S.*" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label><span id="account-label">Account username</span><input name="username" required pattern=".*\S.*" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
       <div class="entry-password"><label for="business-password">Password</label><input id="business-password" type="password" name="password" required autocomplete="current-password"><button type="button" id="reveal-password" aria-controls="business-password" aria-label="Show password">Show</button></div>
       <button class="entry-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+      <button id="forgot-password" type="button" class="quiet" hidden>Forgot password?</button>
       <button id="register-open" type="button" class="entry-register">Create a studio</button>
     </form>
     <a class="entry-preview" href="/tv"><img src="/quiet-lake.svg" width="1000" height="560" alt=""><span><b aria-hidden="true"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2v12l10-6z"/></svg></b> Open display player <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13 13 3M4 3h9v9"/></svg></span></a>

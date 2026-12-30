@@ -7,6 +7,7 @@ export async function dispatch(request, env, handler, kiosk) {
   const aliases = new Map([
     ['/api/auth/login','auth-login'], ['/api/auth/me','auth-me'],
     ['/api/auth/logout','logout'], ['/api/auth/users','accounts'],
+    ['/api/auth/forgot-password','auth-forgot'], ['/api/auth/reset-password','auth-reset'],
     ['/api/auth/profile','profile']
   ]);
   const route = aliases.get(url.pathname) || /^\/api\/([a-z0-9-]+)$/.exec(url.pathname)?.[1];

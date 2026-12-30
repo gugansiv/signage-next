@@ -19,7 +19,13 @@ export function failureType(e) {
   return 'unavailable';
 }
 
-export async function checkDatabase(uri, query) {
+export async function checkDatabase(uri, query, managed = false) {
+  if (managed) {
+    try {
+      await query('SELECT pathname, metric FROM public.signage_records CROSS JOIN public.signage_usage LIMIT 0');
+      return 'ready';
+    } catch (e) { return failureType(e); }
+  }
   if (!uri) return 'unconfigured';
   if (/\[YOUR[-_ ]PASSWORD\]|%5BYOUR-PASSWORD%5D/i.test(uri)) return 'password-placeholder';
   let parsed;

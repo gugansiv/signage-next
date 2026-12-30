@@ -10,19 +10,20 @@ export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
     const path = url.pathname;
+    const binding = env.STUDIO_POSTGRES || (env.HYPERDRIVE?.connectionString ? env.HYPERDRIVE : undefined);
     if (path === '/api' || path.startsWith('/api/')) {
       if (path === '/api/health' && request.method === 'GET') {
         return withRequestDatabase(context, async () => {
           const response = await dispatch(request, env, handler, kiosk);
           if (!response.ok) return response;
           if (!cached || cached.until <= Date.now()) {
-            cached = { status: await checkDatabase(env.HYPERDRIVE?.connectionString || studioConnection(env), query), until: Date.now() + 60000 };
+            cached = { status: await checkDatabase(binding ? null : studioConnection(env), query, Boolean(binding)), until: Date.now() + 60000 };
           }
-          return Response.json({ ...await response.json(), databaseConfigured: Boolean(env.HYPERDRIVE || env.STUDIO_DB_PASSWORD || env.DATABASE_URL), databaseStatus: cached.status },
+          return Response.json({ ...await response.json(), databaseTransport: binding ? "hyperdrive" : "direct", databaseConfigured: cached.status !== "unconfigured", sessionConfigured: Boolean(env.SIGNAGE_SECRET || env.BLOB_READ_WRITE_TOKEN), adminBootstrapConfigured: Boolean(env.SIGNAGE_ADMIN_HASH || env.SIGNAGE_PASSWORD), databaseStatus: cached.status },
             { headers: { 'Cache-Control': 'no-store' } });
-        }, env.HYPERDRIVE);
+        }, binding);
       }
-      return withRequestDatabase(context, () => dispatch(request, env, handler, kiosk), env.HYPERDRIVE);
+      return withRequestDatabase(context, () => dispatch(request, env, handler, kiosk), binding);
     }
     if (path === '/pair') return Response.redirect(url.origin + '/#pair', 302);
     if (path === '/tv' || path === '/media/player' || path === '/media/player/') {

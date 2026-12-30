@@ -29,7 +29,7 @@ export async function dispatch(request, env, handler, kiosk) {
     if (!body || typeof body !== 'object' || Array.isArray(body))
       return failure(400, 'Expected a JSON object.');
   }
-  if (route !== 'health' && !env.HYPERDRIVE && !env.DATABASE_URL && !env.STUDIO_DB_PASSWORD)
+  if (route !== 'health' && !env.STUDIO_POSTGRES && !env.HYPERDRIVE && !env.DATABASE_URL && !env.STUDIO_DB_PASSWORD)
     return failure(503, 'Studio database connection has not been configured.');
   if (route !== 'health' && !env.SIGNAGE_SECRET && !env.BLOB_READ_WRITE_TOKEN)
     return failure(503, 'Studio session signing has not been configured.');

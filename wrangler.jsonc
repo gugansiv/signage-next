@@ -1,0 +1,24 @@
+{
+  "name": "signage-next",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "keep_vars": true,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/api",
+      "/tv",
+      "/pair",
+      "/admin/infrastructure",
+      "/media/player",
+      "/media/player/*"
+    ],
+    "not_found_handling": "single-page-application"
+  }
+}

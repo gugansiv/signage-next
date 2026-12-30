@@ -8,6 +8,12 @@ export function failureType(e) {
   if (/timeout|timed out|ETIMEDOUT/i.test(error)) return 'timeout';
   if (/42P01|42703|42501|permission denied/i.test(error)) return 'schema-or-grants';
   if (/invalid url|invalid port|URI malformed/i.test(error)) return 'connection-string';
+  if (/not a constructor|not a function|cannot find module/i.test(error)) return 'driver';
+  if (/ECONNRESET|reset by peer/i.test(error)) return 'reset';
+  if (/ECONNREFUSED/i.test(error)) return 'refused';
+  if (/connection terminated/i.test(error)) return 'disconnected';
+  if (/closed socket|socket closed/i.test(error)) return 'socket-closed';
+  if (/prohibited|not allowed|blocked/i.test(error)) return 'restricted';
   if (/ECONN|socket|connection terminated|connect failed/i.test(error)) return 'network';
   if (/not implemented|not supported|unsupported/i.test(error)) return 'runtime';
   return 'unavailable';

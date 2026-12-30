@@ -17,6 +17,7 @@ test('Studio auth API checks PostgreSQL accounts and revokes browser sessions',a
   process.env.SIGNAGE_SECRET='a'.repeat(64);
   const users=[], credentials={username:'manager',password:'sample-Test-12345'};
   await changeAccount(users,{action:'create',...credentials});
+  users[0].founder=true;
   await put('studio/accounts.json',JSON.stringify(users));
   let cookie='';
   const call=(route,body)=>dispatch(new Request('https://example.org/api/auth/'+route,{
@@ -30,6 +31,16 @@ test('Studio auth API checks PostgreSQL accounts and revokes browser sessions',a
   assert.equal((await login.json()).token,'browser');
   cookie=login.headers.get('set-cookie').split(';')[0];
   assert.equal((await (await call('me')).json()).administrator,false);
+  assert.equal((await call('profile')).status,200);
+  const {version}=await (await call('users')).json();
+  const create={action:'create',version,username:'staff',password:'sample-Test-67890',permissions:['media']};
+  assert.equal((await call('users',create)).status,200);
+  assert.equal((await call('users',create)).status,409);
+  const directory=await (await call('users')).json();
+  const staff=directory.users.find(u=>u.username==='staff');
+  assert.equal(staff.hash,undefined);
+  assert.equal((await call('users',{action:'disable',id:staff.id,version:directory.version})).status,200);
+  assert.equal((await call('login',create)).status,401);
   assert.equal((await call('logout',{})).status,200);
   assert.equal((await call('me')).status,401);
 });

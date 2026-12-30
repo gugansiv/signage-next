@@ -30,7 +30,7 @@ const identity = await studio('me')
 await studio('logout', {})
 ```
 
-Use POST /api/admin-session with password and, when enabled, code for the platform administrator. The business login requires a username. For a trusted non-browser integration omit x-studio-browser and pass the returned token in x-access-token on subsequent requests.
+Use POST /api/admin-session with the password only for the platform administrator. The business login requires a username. For a trusted non-browser integration omit x-studio-browser and pass the returned token in x-access-token on subsequent requests.
 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |

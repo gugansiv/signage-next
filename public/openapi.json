@@ -57,11 +57,6 @@
                     "format": "password",
                     "maxLength": 256,
                     "minLength": 15
-                  },
-                  "code": {
-                    "type": "string",
-                    "pattern": "^[0-9]{6}$",
-                    "description": "Required when administrator MFA is enabled"
                   }
                 }
               }
@@ -121,10 +116,6 @@
                     "type": "string",
                     "format": "password",
                     "maxLength": 256
-                  },
-                  "code": {
-                    "type": "string",
-                    "pattern": "^[0-9]{6}$"
                   }
                 }
               },
@@ -134,7 +125,7 @@
             }
           }
         },
-        "description": "Supply the password and, if configured, an authenticator code. Omit username. Studio web clients use x-studio-browser: 1 to receive a secure session cookie instead of a bearer token."
+        "description": "Supply the password. Omit username. Studio web clients use x-studio-browser: 1 to receive a secure session cookie instead of a bearer token."
       }
     },
     "/api/session": {
@@ -171,10 +162,6 @@
                     "type": "string",
                     "format": "password",
                     "maxLength": 256
-                  },
-                  "code": {
-                    "type": "string",
-                    "pattern": "^[0-9]{6}$"
                   }
                 }
               },
@@ -184,7 +171,7 @@
             }
           }
         },
-        "description": "Owners and staff supply username and password. Platform administrators omit username and supply a six-digit code when MFA is enabled."
+        "description": "Owners and staff supply username and password. Platform administrators omit username."
       }
     },
     "/api/workspace": {

@@ -87,36 +87,7 @@ For actual playback, check the physical display and open **Reports → Load repo
 
 ### Set up administrator sign-in
 
-Use the [administrator page](http://localhost:3000/admin) on a device you control. The **six-digit authenticator code** is for your account. The **eight-character TV code** pairs a display.
-
-<details>
-<summary>1. Trust a private browser for up to 30 days</summary>
-
-Enter your password, tick **Use a code next time on this browser** and choose **Set up authenticator**. If the site already requires an authenticator code, enter it with your password and use the existing authenticator entry.
-
-<img src="docs/images/trust.png" width="370" alt="Administrator sign-in with the 30-day trust option checked">
-
-</details>
-
-<details>
-<summary>2. Link your authenticator if a new QR appears</summary>
-
-Scan the QR on your own administrator page with your authenticator app. Within five minutes, enter the new six-digit code and choose **Verify and sign in**. Keep the QR private.
-
-<img src="docs/images/enrol.png" width="370" alt="Example only of the QR setup and six-digit verification form">
-
-</details>
-
-<details>
-<summary>3. Use a fresh code on your next visit</summary>
-
-Return in the same browser profile. Enter the current code and choose **Sign in as administrator**. Choose **Use password** to return to the password form.
-
-<img src="docs/images/code.png" width="370" alt="Trusted browser sign-in showing the six-digit code field and password fallback">
-
-</details>
-
-Signing out leaves browser trust active. Select **Forget this browser** to remove it. Clearing site cookies or [changing the administrator password](#changing-the-ligera-synergy-platform-password) also ends trust.
+Use [the administrator page](https://studio.bonappetitcafe.co.uk/admin) with the platform password. Business users sign in at [Studio](https://studio.bonappetitcafe.co.uk/) using a username and password. See [login API](docs/LOGIN.md).
 
 ### Troubleshooting
 
@@ -127,7 +98,6 @@ Signing out leaves browser trust active. Select **Forget this browser** to remov
 | TV code expired | Use the newest code shown on the TV. Keep the player open until approval completes. |
 | The wrong playlist plays | Check the default, time zone, weekdays and rule order in Campaign planner. A window crossing midnight uses its starting day. |
 | The screen shows Offline | Check power and network access. Studio marks a screen offline after six minutes without contact. A saved loop may still be playing. |
-| An admin code fails | Select the entry for this browser and wait for a fresh code. If browser trust expired, choose **Use password** and set up trust again. |
 
 [Android and offline playback](#android-offline-playback-and-wi-fi-transfer) · [Installation](#build-and-operate) · [Release checks](#release-checks) · [Back to top](#ligera-synergy-signage)
 
@@ -171,19 +141,14 @@ migration so valid legacy sessions and paired displays continue working.
 Replacing the RSA key requires RSA sessions to sign in again and RSA-paired
 displays to pair again. Continue using HTTPS and password hashing.
 
-### Browser sessions and administrator MFA
+### Browser sessions
 
 Browser sign-in uses a Secure, HttpOnly, SameSite cookie. REST clients continue
 to receive a bearer token. The explicit logout endpoint revokes the active
 credential using PostgreSQL. Session checks and public request
 limits depend on PostgreSQL availability.
 
-Administrator MFA is enabled by setting `SIGNAGE_ADMIN_TOTP_KEY` to a
-random 20-byte seed encoded as 40 hexadecimal characters in the production
-secret manager. Enroll the same seed in the administrator's authenticator
-(Base32 encoding, six digits, SHA-1, 30-second period) before enabling it.
-Pass its current code as `code` to the administrator session endpoint.
-Keep a protected copy of the seed for recovery. On `/admin`, the code field appears automatically when administrator MFA is configured. The optional browser setup described above is separate from enforcing MFA for all administrator password logins.
+The platform password endpoint does not enforce authenticator codes.
 
 The enforced Content Security Policy restricts scripts, workers, embedding,
 form destinations and base URLs. The broader media and network policy remains
@@ -254,7 +219,7 @@ transfers use the WebRTC controls described above.
 
 Sign in at /admin and select Change password in Platform overview or the sidebar.
 Enter your current password, a different password of 15–256 characters, its
-confirmation and an authenticator code if enabled. The next sign-in requires the
+confirmation. The next sign-in requires the
 new password. A change invalidates every existing admin session on this release,
 including API sessions. Team accounts and player keys are unaffected.
 

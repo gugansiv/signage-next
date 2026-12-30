@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BlobNotFoundError } from '@vercel/blob';
+import { RecordNotFoundError } from '../lib/record-errors.js';
 import { readForUpdate, writeSnapshot } from '../lib/workspace-store.js';
 import { update } from '../lib/model.js';
 import { publishSchedule } from '../src/publish-schedule.js';
@@ -16,7 +16,7 @@ const conflict = () =>
   Object.assign(Error('Workspace changed. Refresh and retry.'), { status: 409 });
 const file = () => ({ stream: JSON.stringify(workspace()), blob: { etag: 'W/"download"' } });
 const missing = async () => {
-  throw new BlobNotFoundError();
+  throw new RecordNotFoundError();
 };
 
 test('publishing dd to hhh uses the storage tag, not the weak private download tag', async () => {

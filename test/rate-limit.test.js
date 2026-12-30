@@ -4,7 +4,7 @@ import {limitPublicRequest} from '../lib/rate-limit.js';
 
 test('public request limits are shared through storage and reset at the next window',async()=>{
  const items=new Map(),headers=new Map();
- const req={headers:{'x-vercel-forwarded-for':'192.0.2.1'}};
+ const req={headers:{'x-internal-rate-key':'192.0.2.1'}};
  const res={setHeader:(name,value)=>headers.set(name,value)};
  const store={
    get:async key=>items.has(key)?{stream:items.get(key),blob:{etag:'current'}}:null,

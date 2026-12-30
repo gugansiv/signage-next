@@ -1,12 +1,12 @@
 // Opt-in preview-only storage check. Never logs signed URLs or credentials.
 import {randomUUID,createHash} from 'node:crypto';
 import {r2Config,r2URL,r2Head,r2Digest} from '../lib/r2-media.js';
-if(process.env.VERCEL_ENV!=='preview'||process.env.R2_SMOKE_TEST!=='1')process.exit(0);
+if(process.env.STUDIO_ENV!=='preview'||process.env.R2_SMOKE_TEST!=='1')process.exit(0);
 const config=r2Config();
 if(!config){console.error('R2 smoke: configuration missing');process.exit(1);}
 const path='media/'+randomUUID()+'.png',mime='image/png';
 const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4WqcKAAQEAZlT26jFAAAAAElFTkSuQmCC','base64');
-const origin='https://signage.bonappetitcafe.co.uk';
+const origin='https://studio.bonappetitcafe.co.uk';
 let created=false,step='preflight',failure;
 try{
  const url=r2URL('PUT',path,mime,image.length,120,config);

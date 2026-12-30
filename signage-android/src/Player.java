@@ -14,9 +14,9 @@ import android.webkit.*;
 import android.widget.*;
 
 public final class Player extends Activity {
-    private static final String ORIGINAL = "signage.bonappetitcafe.co.uk";
-    private static final String LIGERA = "ligera-synergy-signage.vercel.app";
-    private static final String NEXT = "ligera-synergy-next.vercel.app";
+    private static final String ORIGINAL = "studio.bonappetitcafe.co.uk";
+    private static final String LIGERA = "studio.bonappetitcafe.co.uk";
+    private static final String NEXT = "signage-next.bonappetitcafeuk.workers.dev";
     private static final String[] STUDIO_HOSTS = {ORIGINAL, LIGERA, NEXT};
     private static final String[] STUDIO_NAMES = {"Bon Appetit Café (default)", "Ligera Synergy (legacy)", "Ligera Synergy Next"};
     private String host, playerUrl;

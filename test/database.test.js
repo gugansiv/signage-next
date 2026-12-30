@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createRecordStore } from '../lib/record-store.js';
 import { createWorkspaceCache } from '../lib/workspace-cache.js';
 import { classify, usageSummary } from '../lib/usage.js';
-import { BlobPreconditionFailedError } from '@vercel/blob';
+import { RecordPreconditionFailedError } from '../lib/record-errors.js';
 test('Postgres records, cache invalidation, expiry and usage', async (t) => {
   const db = new PGlite();
   t.after(() => db.close());
@@ -24,13 +24,13 @@ test('Postgres records, cache invalidation, expiry and usage', async (t) => {
   });
   assert.equal(await read('a'), null);
   const first = await s.put('a', '{"live":true}');
-  await assert.rejects(s.put('a', '{}'), BlobPreconditionFailedError);
+  await assert.rejects(s.put('a', '{}'), RecordPreconditionFailedError);
   (await read('a')).data.live = false;
   assert.equal((await read('a')).data.live, true);
   assert.equal(reads, 1);
   await s.put('a', '{"live":false}', { ifMatch: first.etag });
   assert.equal((await read('a')).data.live, false);
-  await assert.rejects(s.put('a', '{}', { ifMatch: first.etag }), BlobPreconditionFailedError);
+  await assert.rejects(s.put('a', '{}', { ifMatch: first.etag }), RecordPreconditionFailedError);
   await s.put('b', '{}', { ttlDays: 1 });
   const page = await s.list({ limit: 1 });
   assert.equal((await s.list({ cursor: page.cursor })).blobs[0].pathname, 'b');
@@ -43,6 +43,6 @@ test('Postgres records, cache invalidation, expiry and usage', async (t) => {
     [69, 70, 84, 85, 94, 95].map((u) => classify(u, 100).level),
     ['normal', 'warning', 'warning', 'high', 'high', 'critical']
   );
-  await db.exec("INSERT INTO signage_usage VALUES(now(),'blob.simple',20)");
+  await db.exec("INSERT INTO signage_usage VALUES(now(),'r2.guard.b',20)");
   assert.equal((await usageSummary(run)).allowances[0].used, 20);
 });

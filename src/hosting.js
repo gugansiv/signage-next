@@ -35,11 +35,10 @@ export function hostingPage({ panel, api, esc }) {
         '</strong><span>' +
         esc(s.status) +
         '</span>' +
-        (s.count === undefined
+        (s.bytes === undefined
           ? ''
           : '<p>' +
-            format.format(s.count) +
-            ' objects · ' +
+            (s.count === undefined ? '' : format.format(s.count) + ' objects · ') +
             format.format(s.bytes / 1e6) +
             ' MB</p>') +
         '</article>';
@@ -70,20 +69,20 @@ export function hostingPage({ panel, api, esc }) {
         '</p><div class="hosting-grid">' +
         amounts +
         '</div>' +
-        link('https://vercel.com/dashboard', 'Current team usage and billing') +
+        link('https://dash.cloudflare.com/', 'Current team usage and billing') +
         '</section>' +
         '<section class="box"><h3>Connected storage</h3><div class="hosting-grid">' +
-        store('Private media', privateStore) +
-        store('Public media', mediaStore) +
+        store('Supabase PostgreSQL', privateStore) +
+        store('Private R2 media', mediaStore) +
         '</div><p>Inventory measures current object sizes. Billing uses average storage across the month.</p>' +
         link(
-          'https://vercel.com/docs/vercel-blob/usage-and-pricing',
-          'Blob transfer and operation allowances'
+          'https://developers.cloudflare.com/r2/pricing/',
+          'R2 transfer and operation allowances'
         ) +
         '</section>' +
         '<section class="box"><h3>Availability</h3><p>Signage API responded. Health sample: ' +
         esc(stamp(checked)) +
-        ' · cached for up to five minutes.</p><strong>Vercel network · ' +
+        ' · cached for up to five minutes.</p><strong>Cloudflare network · ' +
         esc(network.status) +
         '</strong>' +
         (network.incidents?.length
@@ -103,8 +102,8 @@ export function hostingPage({ panel, api, esc }) {
               .join('') +
             '</details>'
           : '') +
-        link('https://www.vercel-status.com/history', 'Provider downtime history') +
-        link('https://vercel.com/dashboard', 'Project errors and traffic') +
+        link('https://www.cloudflarestatus.com/history', 'Provider downtime history') +
+        link('https://dash.cloudflare.com/', 'Project errors and traffic') +
         '<p>Project-specific historical uptime is currently unmeasured.</p></section>';
     } catch (e) {
       root.innerHTML =

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { BlobPreconditionFailedError } from '@vercel/blob';
+import { RecordPreconditionFailedError } from '../lib/record-errors.js';
 import { changeAdministratorPassword } from '../lib/admin-password.js';
 import { login } from '../lib/accounts.js';
 import { session, admin } from '../lib/auth.js';
@@ -94,7 +94,7 @@ test('retired MFA configuration does not block password changes, but current pas
 test('failed and conflicting writes preserve the previous credential and storage errors fail closed', async () => {
   const store = storage();
   store.put = async () => {
-    throw new BlobPreconditionFailedError();
+    throw new RecordPreconditionFailedError();
   };
   await assert.rejects(changeAdministratorPassword(req(session()), store), { status: 409 });
   await login({ password: old }, store.get);

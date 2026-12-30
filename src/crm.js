@@ -468,7 +468,7 @@ export function businessCRM({ api, esc, btn, label, form, dialog, modal, notice 
       }
       const text =
         action === 'purge'
-          ? 'This permanently removes the business, owner and employee logins, uploaded media, screens, playlists and reports. It cannot be restored. Copies already downloaded to offline displays may continue playing.'
+          ? 'This permanently removes the business, owner and employee logins, R2 media, screens, playlists and reports. It cannot be restored. External and Ubuntu copies remain. Copies already downloaded to offline displays may continue playing.'
           : action === 'restore'
             ? 'Business users can sign in again and paired screens can reconnect.'
             : 'Business sign-in and online player requests will be blocked. Previously downloaded offline loops can continue playing.';

@@ -4,7 +4,7 @@ import handler from '../api/[route].js';
 
 test('a disconnected preview explains the problem before login or a storage write', async t => {
   const original = process.env;
-  process.env = { ...original, VERCEL_ENV: 'preview', BLOB_READ_WRITE_TOKEN: '' };
+  process.env = { ...original, STUDIO_ENV: 'preview', DATABASE_URL: '' };
   t.after(() => { process.env = original; });
   for (const route of ['health', 'admin-device', 'public-support', 'support', 'admin-session', 'session', 'register', 'workspace']) {
     const res = {

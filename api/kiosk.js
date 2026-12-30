@@ -4,7 +4,7 @@ import { localLink } from '../lib/local-link.js';
 import { sendError } from '../lib/operations.js';
 import { prepareBrowserSession } from '../lib/browser-session.js';
 import { limitPublicRequest } from '../lib/rate-limit.js';
-import { get, put, BlobPreconditionFailedError } from '../lib/storage.js';
+import { get, put, RecordPreconditionFailedError } from '../lib/storage.js';
 import { requireAccess, workspacePath, home } from '../lib/studios.js';
 import { authorize, authorizePlayerStudio } from '../lib/accounts.js';
 import { screenKey } from '../lib/auth.js';
@@ -85,7 +85,7 @@ export default async function kiosk(req, res) {
     if (record.version !== target.pairVersion) fail('Pairing revoked. Request a fresh code.', 410);
     return res.json({ status: 'paired', id: target.id, key: screenKey(target) });
   } catch (e) {
-    if (e instanceof BlobPreconditionFailedError)
+    if (e instanceof RecordPreconditionFailedError)
       return res.status(409).json({ error: 'Pairing changed. Check the TV and try again.' });
     return sendError(res, e, 'Pairing service is temporarily unavailable.', 503);
   }

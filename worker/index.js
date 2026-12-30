@@ -19,7 +19,7 @@ export default {
           if (!cached || cached.until <= Date.now()) {
             cached = { status: await checkDatabase(binding ? null : studioConnection(env), query, Boolean(binding)), until: Date.now() + 60000 };
           }
-          return Response.json({ ...await response.json(), databaseTransport: binding ? "hyperdrive" : "direct", databaseConfigured: cached.status !== "unconfigured", sessionConfigured: Boolean(env.SIGNAGE_SECRET || env.BLOB_READ_WRITE_TOKEN), adminBootstrapConfigured: Boolean(env.SIGNAGE_ADMIN_HASH || env.SIGNAGE_PASSWORD), databaseStatus: cached.status },
+          return Response.json({ ...await response.json(), databaseTransport: binding ? "hyperdrive" : "direct", databaseConfigured: cached.status !== "unconfigured", sessionConfigured: Boolean(env.SIGNAGE_SECRET), adminBootstrapConfigured: Boolean(env.SIGNAGE_ADMIN_HASH || env.SIGNAGE_PASSWORD), databaseStatus: cached.status },
             { headers: { 'Cache-Control': 'no-store' } });
         }, binding);
       }

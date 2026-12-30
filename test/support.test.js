@@ -20,12 +20,12 @@ test('owner and team threads, administrator resolution, reopen and retry',()=>{
 });
 
 test('a new ticket is writable when storage reports a missing blob using its SDK error class',async()=>{
- const {BlobNotFoundError}=await import('@vercel/blob');
+ const {RecordNotFoundError}=await import('../lib/record-errors.js');
  const {support}=await import('../lib/support.js');
  const id=randomUUID(),ctx={...owner},cmd={id,requestId:id,subject:'Connection',message:'Test message',action:'create'};
  let saved=null;
  const store={
-   head:async()=>{if(!saved)throw new BlobNotFoundError();return {etag:'sample'};},
+   head:async()=>{if(!saved)throw new RecordNotFoundError();return {etag:'sample'};},
    get:async()=>saved?{stream:saved}:null,
    put:async(path,value,opt)=>{assert.equal(opt.allowOverwrite,false);saved=value;}
  };

@@ -14,8 +14,8 @@ import {
 import { limitPublicRequest } from '../lib/rate-limit.js';
 import { arrangeAdverts, zones, defaultPlaybackDisplay } from '../lib/presentation.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { get, head, issueSignedToken, presignUrl } from '../lib/storage.js';
-import { handleUpload } from '@vercel/blob/client';
+import { get, head } from '../lib/storage.js';
+
 import { r2Config, r2URL, r2Head, r2WriteEnabled, MAX_MEDIA, mediaLocation } from '../lib/r2-media.js';
 import { may, requiredAccess } from '../lib/access.js';
 import {
@@ -46,18 +46,6 @@ async function read(path) {
   return r ? { data: await new Response(r.stream).json(), etag: r.blob.etag } : null;
 }
 
-function publicMediaToken() {
-  const token = process.env.SIGNAGE_MEDIA_READ_WRITE_TOKEN;
-  if (!token) fail('Public media storage is unavailable.', 503);
-  return token;
-}
-let delegation;
-async function mediaURL(pathname) {
-  if (!delegation || delegation.validUntil < Date.now() + 300000)
-    delegation = await issueSignedToken({ operations: ['get'], validUntil: Date.now() + 3600000 });
-  return (await presignUrl(delegation, { operation: 'get', access: 'private', pathname }))
-    .presignedUrl;
-}
 // Recovery archive entries only. Never match unrelated uploads, other studios or expired assets.
 const recoveredPosters=new Set(["Bon Appetit Café Breakfasts in Aylesbury.png","Bon Appetit Café Cold Drinks Menu.png","Bon Appetit Café Desserts Menu.png","Bon Appetit Café Lunch Favourites (1).png","Bon Appetit Café Set Breakfasts (1).png","Bon Appetit Café Toast Menu (1).png","Bon Appetit Café burger menu (1).png","Bon Appetit Café hot drinks menu.png","Bon Appetit Café lunch favourites (2).png","Bon Appetit Café salad menu (1).png","Bon Appetit Café set breakfast poster (1).png","Bon Appetit Café toasted panini menu.png","Chicken Curry Poster with Drink Included.png","Chilli Con Carne Poster With Drink Offer.png","Classic British Lunch Favourites.png","Jacket Potato Café Specials (1).png","Lasagne special with drink included.png","Little Appetites Kids Meal Poster.png","Little Appetites Kids’ Café Menu.png","Little Appetites children’s meal menu.png","Sandwiches & Rolls Café Menu (1).png","Shepherd’s Pie special with drink included.png","Sunday Roast Poster with Drink Included.png","Turkish Breakfast at Bon Appetit Café.png"]);
 function resolvePoster(source,library,usable){
@@ -76,12 +64,15 @@ async function assetURL(asset) {
     if (!r2Config()) fail('Cloudflare R2 media storage is unavailable.',503);
     return r2URL('GET',asset.path,asset.mime,0,1800);
   }
-  return asset.url || await mediaURL(asset.path);
+  if (!asset.path && asset.url) return asset.url;
+  fail('Restore this media from an original file to play it.', 409);
 }
 const getOnly = ['GET'],
   postOnly = ['POST'],
   both = ['GET', 'POST'];
 const methods = {
+  'auth-login': postOnly,
+  'auth-me': getOnly,
   session: postOnly,
   'admin-session': postOnly,
   'admin-password': postOnly,
@@ -144,10 +135,10 @@ export default async function handler(req, res) {
     }
     // A successful preview build does not guarantee its storage integration is connected.
     if (
-      process.env.VERCEL_ENV === 'preview' &&
+      process.env.STUDIO_ENV === 'preview' &&
       route !== 'health' &&
       route !== 'logout' &&
-      !process.env.BLOB_READ_WRITE_TOKEN?.trim()
+      !process.env.DATABASE_URL && !req.databaseBound
     ) {
       return res.status(503).json({
         code: 'PREVIEW_STORAGE_MISSING',
@@ -160,6 +151,7 @@ export default async function handler(req, res) {
     }
     await prepareBrowserSession(req, res, {
       verify: ![
+        'auth-login',
         'session',
         'admin-session',
         'register',
@@ -181,7 +173,7 @@ export default async function handler(req, res) {
     if (route === 'media-migration') {
       if (admin(req) !== 'admin') fail('Platform administrator access required.',403);
       const { migrateMedia } = await import('../lib/r2-migration.js');
-      return res.json(await migrateMedia(req,{mediaURL}));
+      return res.json(await migrateMedia(req));
     }
     if (route === 'hosting') {
       const { hosting } = await import('../lib/hosting.js');
@@ -191,12 +183,23 @@ export default async function handler(req, res) {
       return res.json({
         service: 'signage',
         databaseConfigured: Boolean(process.env.DATABASE_URL),
-        storageConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+        storageConfigured: Boolean(req.databaseBound || process.env.DATABASE_URL),
         r2MediaConfigured: Boolean(r2Config()),
         r2WriteEnabled: r2WriteEnabled(),
-        publicMediaConfigured: Boolean(process.env.SIGNAGE_MEDIA_READ_WRITE_TOKEN),
+
         weatherConfigured: Boolean(process.env.WEATHER_API_KEY),
       });
+    if (route === 'auth-me') {
+      const {global, studio, platformOnly, ownProfile} = await authorize(req,false,true);
+      return res.json({administrator: !!global, studio: studio ?? null,
+        platformOnly: !!platformOnly, displayName: ownProfile?.displayName || ''});
+    }
+    if (route === 'auth-login') {
+      if (typeof b.username !== 'string' || !b.username.trim() || typeof b.password !== 'string' || !b.password)
+        fail('Username and password are required.',400);
+      await limitPublicRequest(req, res, 'login');
+      return res.json({token: await login({username:b.username.trim(),password:b.password}), expires_in:14400});
+    }
     if (route === 'session' || route === 'admin-session') {
       // Keep the documented password-only REST flow for non-browser clients.
       if (route === 'admin-session' && Object.hasOwn(b, 'username'))
@@ -240,27 +243,12 @@ export default async function handler(req, res) {
       if (b.action === 'authorize') {
         if (!validMedia(ctx.studio,b.pathname) || mediaLocation(b.pathname)!==b.mime ||
             !Number.isSafeInteger(b.size)||b.size<1||b.size>MAX_MEDIA) fail('Invalid media upload.');
-        if (!r2WriteEnabled()) return res.json({provider:'blob'});
+        if (!r2WriteEnabled()) fail('Enable R2 uploads to add media.',503);
         if (!r2Config()) fail('Cloudflare R2 media storage is unavailable.',503);
         await reserveUpload(b.size);
         return res.json({provider:'r2',uploadUrl:r2URL('PUT',b.pathname,b.mime,b.size)});
       }
-      if (r2WriteEnabled()) fail('Refresh Studio to upload using Cloudflare R2 storage.',409);
-      const out = await handleUpload({
-        token: ctx.studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN,
-        request: req,
-        body: b,
-        onBeforeGenerateToken: async (pathname) => {
-          if (!validMedia(ctx.studio, pathname)) fail('Invalid media path.');
-          return {
-            allowedContentTypes: Object.keys(types),
-            maximumSizeInBytes: 250 * 1024 * 1024,
-            addRandomSuffix: false,
-            allowOverwrite: false,
-          };
-        },
-      });
-      return res.json(out);
+      fail('Request upload authorization first.',400);
     }
     const ctx = ['feed', 'played'].includes(route) ? null : await authorize(req,false,route==='workspace'&&method==='GET');
     if (ctx?.platformOnly) {
@@ -314,7 +302,7 @@ export default async function handler(req, res) {
           });
       return res.json({
         ...data,
-        mediaStorage: r2WriteEnabled() ? 'r2' : 'blob',
+        mediaStorage: r2WriteEnabled() && r2Config() ? 'r2' : 'disabled',
         screens: screens.map(publicScreen),
         ...ctx,
         ...(summary && screens.length ? { deferredStatus: true } : {}),
@@ -347,20 +335,16 @@ export default async function handler(req, res) {
       if (b.action === 'asset') {
         if (!validMedia(studio, b.path)) fail('Invalid file.');
         if (b.storage!==undefined && b.storage!=='r2') fail('Invalid storage provider.');
-        if (r2WriteEnabled()&&b.storage!=='r2') fail('New media must use Cloudflare R2 storage.',409);
+        if (!r2WriteEnabled()||b.storage!=='r2') fail('New media must use Cloudflare R2 storage.',409);
         if (b.storage==='r2'&&!r2Config()) fail('Cloudflare R2 media storage is unavailable.',503);
         if(b.storage==='r2')await reserve('b');
-        uploadedMedia = b.storage==='r2' ? await r2Head(b.path,b.mime) : await head(b.path, {
-          token: studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN,
-        });
+        uploadedMedia = await r2Head(b.path,b.mime);
         if (uploadedMedia.pathname !== b.path || uploadedMedia.contentType !== b.mime)
           fail('File type does not match the upload.');
       }
       const result = applyCommand(data, b, screenId || randomUUID(), ctx);
       if (uploadedMedia && b.storage==='r2')
         data.assets.find((a) => a.path === b.path).storage='r2';
-      else if (uploadedMedia && studio === home)
-        data.assets.find((a) => a.path === b.path).url = uploadedMedia.url;
       try {
         await writeSnapshot(path, data, state);
       } catch (e) {

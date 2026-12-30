@@ -1,19 +1,8 @@
-# Ligera Synergy Next
+# Ligera Studio
+ 
+[Ubuntu replica setup](gateway/UBUNTU.md) · [Supabase login and user API](docs/LOGIN.md)
 
-Development edition based on ligera-synergy-signage at f4d4c087. Use a fresh PostgreSQL database and isolated media stores. No live records or signed APK are included. Rebuild the Android launcher from signage-android for your own test origin before installation.
-
-1. Install Node 24 and run `npm ci`.
-2. Set `DATABASE_URL` for an isolated database. Run `npm run db:init` to create the tables. This does not import existing Blob data.
-3. Configure test media tokens and admin credentials as described under Build and operate. Use a separate random SIGNAGE_SECRET.
-4. Run `npm run check` then `vercel dev`. Schedule `npm run db:prune` daily against the same test database for expired records and old counters.
-
-Accounts, support, licences, device status and playlist schedules use PostgreSQL records with conditional updates. The server checks the database version before reusing a parsed workspace. Players poll every 30 seconds when healthy, with retries up to two minutes apart during failures. Authorisation, schedule and broadcast checks precede unchanged responses. Private media links still refresh periodically. Offline saves reuse matching media from the previous cloud snapshot on the same screen. Test with immutable asset paths.
-
-Hosting & usage displays rolling estimates for instrumented server operations with warnings at 70% and 90%. BLOB_SIMPLE_LIMIT and BLOB_ADVANCED_LIMIT default to 10000 and 2000. Direct client traffic and other projects are excluded. Confirm totals in the provider dashboard. Before any migration verify account recovery, licence enforcement, revocation, emergency broadcasts and actual media delivery in an isolated preview.
-
-## Production addresses
-
-The designated default login address is https://signage.bonappetitcafe.co.uk/ (administrator: /admin; display: /tv). The Next deployment remains separately accessible at https://ligera-synergy-next.vercel.app/ until a deliberate domain and data migration is completed. Web API calls, pairing links and sessions use the current origin so separate deployments stay isolated. Do not reassign the live café domain without verifying existing accounts, media, playlists and device credentials.
+See [Ubuntu installation](gateway/UBUNTU.md) and [Supabase account API](docs/LOGIN.md).
 
 ## Studio guide
 
@@ -35,7 +24,7 @@ Open **Media → Upload media**, choose a file and select **Upload**. Wait for t
 
 <img src="docs/images/upload.png" width="460" alt="Upload media dialog showing Breakfast board.png selected and the Upload button">
 
-The file picker shows whether the upload is public or private. Anyone with a public media URL can open it. The limit is 250 MB per file. Supported images include JPEG, PNG, WebP, GIF and AVIF. For video, use MP4 or WebM.
+Uploads go to private R2 storage. Signed links grant temporary access. The limit is 250 MiB per file. Supported images include JPEG, PNG, WebP, GIF and AVIF. For video, use MP4 or WebM.
 
 ### Build a playlist
 
@@ -151,7 +140,7 @@ For a kiosk that needs a direct link, open **Screens → Player link**. Keep tha
 For integrations, open [the API reference](http://localhost:3000/docs.html). A successful `POST /api/session` returns a four-hour token for the `x-access-token` header. Device credentials have a separate read-only scope.
 
 ## Build and operate
-Use Node 22.12+ or 24. Run npm ci, npm test and npm run build. Deploy the source root to Vercel with the Vite framework; /api contains the Node functions and dist is the static output. For local integration run vercel dev with a separately connected private Blob store. Never use the production store for test fixtures. Connect the private media store with BLOB_READ_WRITE_TOKEN and the public media store with SIGNAGE_MEDIA_READ_WRITE_TOKEN. Configure SIGNAGE_ADMIN_HASH as a secret containing hex salt (16 random bytes), a colon, and hex scrypt output (32 bytes; N=32768, r=8, p=3; use the hex salt string as the scrypt salt). SIGNAGE_PASSWORD remains available for legacy installations. Set SIGNAGE_SECRET for an independent signing key if desired. Changing the signing key invalidates current sessions and device links. Known store keys are studio/workspace.json, status/<screen-id>.json and media/<uuid>.<extension>. Writes require the current workspace ETag for optimistic concurrency.
+Use Node 24, npm ci, npm run check and npx wrangler deploy. See gateway/UBUNTU.md.
 
 ## Studio 2 display and scheduling
 In Playlists, open Display settings to select a full-screen, split or three-zone composition. The side and banner zones each show one asset; videos in those zones loop independently. Rotate the layout for a portrait-mounted panel, add a logo, a London clock or a scrolling message. A separate playlist can supply advert inserts after blocks of main items. The final, shorter block also ends with an insert. Existing playlists start full-screen. Media supports GIF, AVIF, plain-text notices and sandboxed HTTPS pages in addition to the original upload types. Embedded providers must permit framing.
@@ -208,7 +197,7 @@ Run `npm ci` followed by `npm run check` on Node 22.12+ or 24. This runs
 the regression suite, builds all five entry points and checks the generated
 offline player manifest. Before promoting a deployment, use a test business
 to verify uploads, pairing, offline playback, revocation and administrator
-business creation against the configured private and public stores.
+business creation against the configured PostgreSQL database and R2 bucket.
 
 
 ## Android offline playback and Wi-Fi transfer

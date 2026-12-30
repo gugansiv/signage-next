@@ -4,10 +4,15 @@ const failure = (status, error) => Response.json({ error }, {
 
 export async function dispatch(request, env, handler, kiosk) {
   const url = new URL(request.url);
-  const route = /^\/api\/([a-z0-9-]+)$/.exec(url.pathname)?.[1];
+  const aliases = new Map([
+    ['/api/auth/login','auth-login'], ['/api/auth/me','auth-me'],
+    ['/api/auth/logout','logout'], ['/api/auth/users','accounts'],
+    ['/api/auth/profile','profile']
+  ]);
+  const route = aliases.get(url.pathname) || /^\/api\/([a-z0-9-]+)$/.exec(url.pathname)?.[1];
   if (!route) return failure(404, 'Unknown API endpoint.');
   const headers = Object.fromEntries(request.headers);
-  delete headers['x-vercel-forwarded-for'];
+  delete headers['x-internal-rate-key'];
   const method = request.method;
   let body;
   if (method === 'POST') {
@@ -31,9 +36,9 @@ export async function dispatch(request, env, handler, kiosk) {
   }
   if (route !== 'health' && !env.STUDIO_POSTGRES && !env.HYPERDRIVE && !env.DATABASE_URL && !env.STUDIO_DB_PASSWORD)
     return failure(503, 'Studio database connection has not been configured.');
-  if (route !== 'health' && !env.SIGNAGE_SECRET && !env.BLOB_READ_WRITE_TOKEN)
+  if (route !== 'health' && !env.SIGNAGE_SECRET)
     return failure(503, 'Studio session signing has not been configured.');
-  const req = { method, body, headers, query: { ...Object.fromEntries(url.searchParams), route },
+  const req = { databaseBound: Boolean(env.STUDIO_POSTGRES || env.HYPERDRIVE || env.STUDIO_DB_PASSWORD), method, body, headers, query: { ...Object.fromEntries(url.searchParams), route },
     url: url.pathname + url.search, socket: { remoteAddress: headers['cf-connecting-ip'] || 'unknown' } };
   const out = new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
   let status = 200, response;

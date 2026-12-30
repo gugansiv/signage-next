@@ -4,11 +4,11 @@ import { dispatch } from '../worker/http.js';
 const env = {DATABASE_URL:'test', SIGNAGE_SECRET:'test'};
 const call = (path, handler, options, config = env, kiosk) =>
   dispatch(new Request('https://studio.example/api/' + path, options), config, handler, kiosk);
-const post = {method:'POST', headers:{'content-type':'application/json','x-vercel-forwarded-for':'fake','cf-connecting-ip':'192.0.2.1'}, body:'{"password":"test"}'};
+const post = {method:'POST', headers:{'content-type':'application/json','x-internal-rate-key':'fake','cf-connecting-ip':'192.0.2.1'}, body:'{"password":"test"}'};
 test('API paths override query strings and preserve session cookies', async () => {
   const r = await call('admin-session?route=register', (req,res) => {
     assert.equal(req.query.route,'admin-session');
-    assert.equal(req.headers['x-vercel-forwarded-for'],undefined);
+    assert.equal(req.headers['x-internal-rate-key'],undefined);
     assert.equal(req.socket.remoteAddress,'192.0.2.1');
     assert.equal(req.body.password,'test');
     res.setHeader('Set-Cookie','example=test; Secure; HttpOnly');

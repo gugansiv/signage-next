@@ -425,13 +425,13 @@ function draw(dashboard) {
     return;
   }
   if (state.global && tab === 'Media migration') {
-    panel.innerHTML='<section class="card"><h2>Media migration</h2><p>Copy Vercel Blob files to Cloudflare R2. Each verified copy replaces its playback link. Originals stay in Blob. Keep this page open until the transfer finishes.</p><label>Business <select id="copyStudio"></select></label> <button type="button" id="copyR2" disabled>Copy to R2</button><p role="status" id="copyProgress">Loading businesses…</p><ul id="copyIssues"></ul></section>';
+    panel.innerHTML='<section class="card"><h2>Media migration</h2><p>Restore missing media to R2 from your original files.</p><label>Business <select id="copyStudio"></select></label> <button type="button" id="copyR2" disabled>Check missing files</button><p role="status" id="copyProgress">Loading businesses…</p><ul id="copyIssues"></ul></section>';
     const select=panel.querySelector('#copyStudio'),start=panel.querySelector('#copyR2'),status=panel.querySelector('#copyProgress'),issues=panel.querySelector('#copyIssues');
     const call=body=>api('media-migration',body,'');
     call({action:'studios'}).then(({studios})=>{
       for(const s of studios)select.add(new Option(s.name,s.id));
       start.disabled=!studios.length;
-      status.textContent=studios.length?'Select the business to copy.':'No businesses available.';
+      status.textContent=studios.length?'Select the business to restore.':'No businesses available.';
     }).catch(e=>status.textContent=e.message);
     const restore=document.createElement('div');
     restore.innerHTML='<label>Restore originals or Bon-Appetit-24-Posters.zip <input type="file" multiple accept=".zip,application/zip,image/png,image/jpeg,image/webp,video/mp4,video/webm"></label> <button type="button" disabled>Restore selected files</button>';
@@ -461,7 +461,7 @@ function draw(dashboard) {
           if(!run.isConnected)return;
           status.textContent='Restoring '+file.name+' · '+count+' verified';
           try{
-            const matches=assets.filter(a=>a.name.normalize('NFC')===file.name.normalize('NFC')&&a.mime===file.type&&a.storage==='blob');
+            const matches=assets.filter(a=>a.name.normalize('NFC')===file.name.normalize('NFC')&&a.mime===file.type&&a.storage==='legacy');
             if(matches.length!==1)throw Error(matches.length?'Multiple matching entries':assets.some(a=>a.storage==='r2'&&a.name.normalize('NFC')===file.name.normalize('NFC'))?'Already in R2':'No matching file in the selected business');
             const a=matches[0],args={studio,id:a.id,size:file.size};
             const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
@@ -485,20 +485,11 @@ function draw(dashboard) {
       try{
         status.textContent='Checking media…';
         const {assets}=await call({action:'list',studio});
-        const pending=assets.filter(a=>a.storage==='blob');
+        const pending=assets.filter(a=>a.storage==='legacy');
         for(const a of pending){
-          if(!start.isConnected)return;
-          status.textContent='Checking '+(copied+failed+1)+' of '+pending.length+' · '+a.name;
-          const result=await call({action:'copyOne',studio,id:a.id});
-          if(result.migrated||result.alreadyMigrated)copied++;
-          else {
-            failed++;
-            const li=document.createElement('li');
-            li.textContent=a.name+' — '+(result.blocked||'Unverified');
-            issues.append(li);
-          }
+          const li=document.createElement('li');li.textContent=a.name;issues.append(li);
         }
-        status.textContent=copied+' verified · '+failed+' pending · '+assets.filter(a=>a.storage==='r2').length+' already in R2';
+        status.textContent=pending.length+' original files needed';
       }catch(e){status.textContent='Stopped after '+copied+' verified. '+e.message+' You can retry safely.';}
       finally{start.disabled=select.disabled=false;}
     };
@@ -1332,20 +1323,7 @@ async function act(action, id, kind) {
           });
           return {path,storage:'r2'};
         }
-        const { upload } = await import('@vercel/blob/client');
-        if (!isCurrent()) throw Error('Session or business changed.');
-        await upload(path, file, {
-          access: tenant ? 'private' : 'public',
-          handleUploadUrl: '/api/upload',
-          headers: {
-            'x-studio-browser': '1',
-            'x-access-token': token === 'browser' ? '' : token,
-            'x-studio': studio,
-          },
-          multipart: file.size > 5 * 1024 * 1024,
-          onUploadProgress: p => progress(p.percentage),
-        });
-        return {path};
+        throw Error('R2 upload unavailable.');
       },
       commit: async (file, transferred) => {
         const {path,storage}=transferred;

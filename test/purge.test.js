@@ -21,7 +21,7 @@ test('purge needs a deleted business and exact name and blocks restore while pen
 test('a partial purge resumes and preserves other tenants and unclaimed pairing codes',async()=>{
  const files=new Map();
  for(const tenant of [id,other]){
-   for(const name of ['businesses/'+tenant+'/workspace.json','media/'+tenant+'/one','reports/'+tenant+'~removed.json','status/'+tenant+'~removed.json','pairing/'+tenant])files.set(name,{studio:tenant});
+   for(const name of ['businesses/'+tenant+'/workspace.json','reports/'+tenant+'~removed.json','status/'+tenant+'~removed.json','pairing/'+tenant])files.set(name,{studio:tenant});
  }
  files.set('pairing/new',{});
  const original=new Map(files);
@@ -30,7 +30,7 @@ test('a partial purge resumes and preserves other tenants and unclaimed pairing 
    list:async({prefix})=>({blobs:[...files.keys()].filter(k=>k.startsWith(prefix)).map(pathname=>({pathname,etag:'v1'}))}),
    get:async key=>({stream:JSON.stringify(files.get(key))}),
    del:async keys=>{
-     if(failOnce&&Array.isArray(keys)&&keys[0].startsWith('media/')){failOnce=false;throw Error('temporary storage error');}
+     if(failOnce&&Array.isArray(keys)&&keys[0].startsWith('reports/')){failOnce=false;throw Error('temporary storage error');}
      for(const k of [].concat(keys))files.delete(k);
    }
  };
@@ -51,14 +51,14 @@ test('default business purge removes legacy accounts and own files while retaini
  assert.throws(()=>manageBusiness(remaining,{id:'cafe',action:'restore'}));
  const files=new Map([['studio/workspace.json',{}],['studio/accounts.json',{}],['reports/'+id+'.json',{}],['status/'+other+'~'+id+'.json',{}],['pairing/held',{studio:id}],['pairing/local',{screen:id}],['media/'+other+'/'+id+'.mp4',{}]]);
  const media=new Map([['media/'+id+'.mp4',{}],['media/'+other+'/'+id+'.mp4',{}]]);
- const store={publicMediaToken:'sample',
+ const store={
    list:async({prefix,token})=>({blobs:[...(token?media:files).keys()].filter(k=>k.startsWith(prefix)).map(pathname=>({pathname}))}),
    get:async k=>({stream:JSON.stringify(files.get(k))}),
    del:async(keys,opt)=>[].concat(keys).forEach(k=>(opt?.token?media:files).delete(k))
  };
  await eraseBusinessFiles('cafe',store);
  assert.deepEqual([...files.keys()],['studio/accounts.json','status/'+other+'~'+id+'.json','pairing/held','media/'+other+'/'+id+'.mp4']);
- assert.deepEqual([...media.keys()],['media/'+other+'/'+id+'.mp4']);
+ assert.deepEqual([...media.keys()],['media/'+id+'.mp4','media/'+other+'/'+id+'.mp4']);
 });
 
 test('confirmation matches the current directory name on legacy default businesses',()=>{

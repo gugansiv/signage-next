@@ -148,11 +148,11 @@ test('wrong endpoint methods return Allow before reading any private data', asyn
 
 test('a new studio is created without changing an administrator cookie', async (t) => {
   const { register } = await import('../lib/accounts.js');
-  const { BlobNotFoundError } = await import('@vercel/blob');
+  const { RecordNotFoundError } = await import('../lib/record-errors.js');
   const writes = [];
   const storage = {
     head: async () => {
-      throw new BlobNotFoundError();
+      throw new RecordNotFoundError();
     },
     get: async () => null,
     put: async (path, body) => writes.push(JSON.parse(body)),

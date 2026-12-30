@@ -20,9 +20,7 @@ test('admin and business forms are separate and the short link resolves', () => 
   assert.doesNotMatch(platform, /autocomplete="one-time-code"|name="code"|id="remember"/);
   assert.match(platform, /autocomplete="current-password"/);
   assert.ok(
-    JSON.parse(page('vercel.json')).rewrites.some(
-      (r) => r.source === '/admin' && r.destination === '/admin.html'
-    )
+    page('vite.config.js').includes('admin.html')
   );
 });
 test('wrong account types and methods are rejected before any password check', async () => {

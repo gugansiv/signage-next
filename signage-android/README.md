@@ -15,9 +15,9 @@ Build and sign with the original release certificate to install over 1.3 without
 repository's Node dependencies with npm ci first. build.sh bundles the player
 from the current checkout and removes the temporary assets on exit.
 
-The default for new installations is https://signage.bonappetitcafe.co.uk/.
+The default for new installations is https://studio.bonappetitcafe.co.uk/.
 Existing studio selections are retained. Back → Switch studio offers the café domain,
-ligera-synergy-signage.vercel.app and ligera-synergy-next.vercel.app. Pair separately
+studio.bonappetitcafe.co.uk and signage-next.bonappetitcafeuk.workers.dev. Pair separately
 on each origin. The built-in player starts without a network, even without a
 controlling service worker. Connect once and wait for the save confirmation
 before disconnecting. Storage eviction and clearing app data remove cached

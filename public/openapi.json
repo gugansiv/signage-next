@@ -319,6 +319,9 @@
           "200": {
             "description": "Successful JSON response"
           },
+          "204": {
+            "description": "Screen access and heartbeat checked; cached playback data remains current."
+          },
           "400": {
             "description": "Invalid input"
           },
@@ -327,9 +330,6 @@
           },
           "409": {
             "description": "Read workspace again before updating"
-          },
-          "204": {
-            "description": "Screen access and heartbeat checked; cached playback data remains current."
           }
         },
         "security": [
@@ -394,7 +394,7 @@
     },
     "/api/upload": {
       "post": {
-        "summary": "Issue a public-media client upload token for uploading a media file",
+        "summary": "Authorize a private R2 upload",
         "responses": {
           "200": {
             "description": "Successful JSON response"
@@ -422,11 +422,10 @@
                 "type": "object"
               },
               "example": {
-                "type": "blob.generate-client-token",
-                "payload": {
-                  "pathname": "media/00000000-0000-4000-8000-000000000001.jpg",
-                  "multipart": false
-                }
+                "action": "authorize",
+                "pathname": "media/00000000-0000-4000-8000-000000000001.jpg",
+                "mime": "image/jpeg",
+                "size": 10000
               }
             }
           }
@@ -695,11 +694,11 @@
           "200": {
             "description": "Four-hour studio owner session"
           },
-          "409": {
-            "description": "Username exists or concurrent registration"
-          },
           "400": {
             "description": "Missing or invalid registration details"
+          },
+          "409": {
+            "description": "Username exists or concurrent registration"
           }
         }
       }
@@ -927,6 +926,73 @@
         "responses": {
           "200": {
             "description": "Session ended"
+          }
+        }
+      }
+    },
+    "/api/auth/profile": {
+      "$ref": "#/paths/~1api~1profile"
+    },
+    "/api/auth/users": {
+      "$ref": "#/paths/~1api~1accounts"
+    },
+    "/api/auth/logout": {
+      "$ref": "#/paths/~1api~1logout"
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "Sign in a Studio user",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Four-hour session token or browser cookie"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          },
+          "429": {
+            "description": "Too many attempts"
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Read current Studio identity and business context",
+        "security": [
+          {
+            "Admin": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current account context"
+          },
+          "401": {
+            "description": "Sign in again"
           }
         }
       }

@@ -1,0 +1,21 @@
+[Unit]
+Description=Read-only Studio media origin
+After=network.target
+
+[Service]
+DynamicUser=yes
+User=ligera-replica
+StateDirectory=ligera-replica
+StateDirectoryMode=0700
+EnvironmentFile=/etc/ligera/origin.env
+ExecStart=/usr/bin/node /opt/ligera-replica/gateway/serve.mjs
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

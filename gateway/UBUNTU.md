@@ -1,4 +1,4 @@
-# Ubuntu media replica
+# Ubuntu-first media delivery
 
 Studio uploads to a private Cloudflare R2 bucket. Ubuntu pulls media on an outbound HTTPS connection. The cloud player keeps using R2 when Ubuntu is offline. The next successful sync catches up. This service does not host Studio, replace the existing application on port 8080, back up PostgreSQL or automatically switch browsers to LAN playback.
 
@@ -65,3 +65,41 @@ systemctl list-timers ligera-replica.timer
 Upload a test image, confirm it appears under /var/lib/ligera-replica/media/ after the next run and compare its sha256sum with the original. Each run starts five minutes after the previous one finishes. Monitor R2 operations and disk use. The inventory limit is 5,000,000,000 bytes and each file is limited to 250 MiB. Retained files can take local usage above 5 GB.
 
 The copier checks type and length and logs the download SHA-256. It skips same-size existing files without hashing them again. Check integrity independently. Cloud deletion leaves Ubuntu copies intact. Apply your retention policy separately. To stop syncing without erasing media run `sudo systemctl disable --now ligera-replica.timer` and let any active copy finish. Revoke the Ubuntu credential when retiring the machine.
+
+## 4. Prefer Ubuntu for playback
+
+For this installation use a system-wide Node 24, Git, OpenSSL and a dedicated
+read-only R2 credential for ligera-media. On a fresh Ubuntu host use these
+commands instead of steps 2 and 3. This installer uses the café Cloudflare
+account and leaves the existing port 8080 application alone.
+
+```bash
+sudo git clone --depth 1 https://github.com/gugansiv/signage-next.git /opt/ligera-replica
+cd /opt/ligera-replica
+sudo bash gateway/install-origin.sh
+```
+
+For an existing clean replica checkout run sudo git pull --ff-only on main
+before running the same installer. Existing env files are reused. Use the
+default replica directory. A failed sync leaves the Worker on R2.
+
+1. Add a dedicated HTTPS hostname such as replica.bonappetitcafe.co.uk to the
+   Ubuntu Cloudflare Tunnel, mapped to http://127.0.0.1:18083. Do not change
+   the Studio route. Bypass caching for the replica hostname. A direct request
+   without a valid signature should return 403. Do not expose the directory.
+2. In signage-next production set UBUNTU_ORIGIN to that HTTPS origin without
+   a trailing slash. Copy only the value of UBUNTU_MEDIA_KEY from
+   /etc/ligera/origin.env into a Worker secret of the same name. Keep clocks
+   synchronised. Never share the Studio signing secret with the server.
+3. With the native R2 binding enabled, inspect a signed /api/media-file
+   response on a test screen. X-Studio-Source should be ubuntu after sync.
+   Stop only ligera-origin.service for one test request and verify r2.
+   Restart it and retry after 30 seconds. Remove UBUNTU_ORIGIN to roll back.
+
+Uploads go to R2 first. Immutable files replicate every five minutes.
+Only authenticated native playback reads try Ubuntu. Direct S3 links skip
+this path. A missing file, invalid response or failure before headers triggers
+R2. The Worker waits up to 1.8 seconds for headers and backs off for 30 seconds
+per isolate on network or server errors. Interrupted streams require a player
+retry. This saves R2 reads but still uses Workers, Tunnel and Ubuntu uplink.
+For loss of internet at the display keep the player's offline copy enabled.

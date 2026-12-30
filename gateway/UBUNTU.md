@@ -4,13 +4,19 @@ Studio uploads to a private Cloudflare R2 bucket. Ubuntu pulls media on an outbo
 
 ## 1. Prepare Cloudflare
 
-Use the existing private bucket (check whether it is named `ligera-media`). For the production signage-next Worker set `R2_ACCOUNT_ID`, `R2_BUCKET` and `R2_MEDIA_WRITE=1`. Store `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` as Worker secrets from an R2 Object Read & Write credential scoped to that bucket. Keep the database binding and login secrets described in [Login](../docs/LOGIN.md). Deploy and check [health](https://studio.bonappetitcafe.co.uk/api/health) for database readiness and R2 configuration. Test an upload and preview in a test business.
+The Worker uses the STUDIO_MEDIA binding to the private ligera-media bucket in wrangler.jsonc. Keep R2_MEDIA_WRITE=1 enabled. No R2 access keys or CORS rules are needed for same-origin Worker delivery. Check r2BucketStatus for ready.
+
+### Optional direct uploads above 100 MB
+
+For direct S3 uploads set `R2_ACCOUNT_ID`, `R2_BUCKET` and `R2_MEDIA_WRITE=1`. Store `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` as Worker secrets from an R2 Object Read & Write credential scoped to that bucket. Keep the database binding and login secrets described in [Login](../docs/LOGIN.md). Deploy and check [health](https://studio.bonappetitcafe.co.uk/api/health) for database readiness and R2 configuration. Test an upload and preview in a test business.
 
 Merge this rule into the bucket CORS policy for browser uploads and playback. Include other trusted player origins only if used.
 
 ```json
 [{"AllowedOrigins":["https://studio.bonappetitcafe.co.uk"],"AllowedMethods":["GET","HEAD","PUT"],"AllowedHeaders":["Content-Type","If-None-Match","Range"],"ExposeHeaders":["ETag","Content-Range","Content-Length"]}]
 ```
+
+### Ubuntu credential for either mode
 
 Create a **separate Object Read Only** credential for the same bucket for Ubuntu. It can read every business in that bucket. Use a trusted machine with encrypted storage. Never share the directory over public HTTP.
 

@@ -24,7 +24,7 @@ Open **Media → Upload media**, choose a file and select **Upload**. Wait for t
 
 <img src="docs/images/upload.png" width="460" alt="Upload media dialog showing Breakfast board.png selected and the Upload button">
 
-Uploads go to private R2 storage. Signed links grant temporary access. The limit is 250 MiB per file. Supported images include JPEG, PNG, WebP, GIF and AVIF. For video, use MP4 or WebM.
+Uploads go to private R2 storage. Signed links grant temporary access. The Worker accepts up to 100 MB per file. Direct R2 uploads with separate credentials support 250 MiB. Supported images include JPEG, PNG, WebP, GIF and AVIF. For video, use MP4 or WebM.
 
 ### Build a playlist
 

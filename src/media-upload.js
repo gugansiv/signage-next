@@ -25,8 +25,8 @@ export function mediaIssue(file) {
 export function formatBytes(n) {
   return n >= 1048576 ? (n/1048576).toFixed(1)+' MB' : n >= 1024 ? (n/1024).toFixed(1)+' KB' : n+' B';
 }
-export function mediaUpload({dialog,modal,body,transfer,commit,onDone,isCurrent,setWorking,scope}) {
-  dialog('Upload media', '<section class="mu"><p class="mu-intro">Add images and videos to your media library.</p><div class="mu-drop"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Drag &amp; drop your files here</strong><span>or select files from your device</span><button type="button" data-choose>Browse files</button><input type="file" multiple hidden data-files></div><p class="mu-help">JPG, PNG, GIF, WebP, AVIF, MP4, WebM · Up to 250 MB each · 24 files per batch · Bon-Appetit-24-Posters.zip supported</p><div class="mu-queue" data-queue></div><div class="mu-total" hidden data-total><div><strong data-count></strong><span data-percent></span></div><progress max="100" value="0" data-progress aria-label="Total upload progress"></progress><p data-summary role="status" aria-live="polite"></p></div><div class="mu-footer"><span data-scope></span><button type="button" data-start disabled>Upload files</button></div></section>');
+export function mediaUpload({dialog,modal,body,transfer,commit,onDone,isCurrent,setWorking,scope,workerLimit}) {
+  dialog('Upload media', '<section class="mu"><p class="mu-intro">Add images and videos to your media library.</p><div class="mu-drop"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><strong>Drag &amp; drop your files here</strong><span>or select files from your device</span><button type="button" data-choose>Browse files</button><input type="file" multiple hidden data-files></div><p class="mu-help">JPG, PNG, GIF, WebP, AVIF, MP4, WebM · Up to '+(workerLimit?'100 MB':'250 MiB')+' each · 24 files per batch · Bon-Appetit-24-Posters.zip supported</p><div class="mu-queue" data-queue></div><div class="mu-total" hidden data-total><div><strong data-count></strong><span data-percent></span></div><progress max="100" value="0" data-progress aria-label="Total upload progress"></progress><p data-summary role="status" aria-live="polite"></p></div><div class="mu-footer"><span data-scope></span><button type="button" data-start disabled>Upload files</button></div></section>');
   const root=body.querySelector('.mu'), q=s=>root.querySelector(s), input=q('[data-files]'), drop=q('.mu-drop');
   const close=modal.querySelector('.modalhead button'), queue=q('[data-queue]'), start=q('[data-start]'), summary=q('[data-summary]');
   input.accept=[...Object.keys(types),'.zip','application/zip','application/x-zip-compressed'].join(',');
@@ -70,7 +70,7 @@ export function mediaUpload({dialog,modal,body,transfer,commit,onDone,isCurrent,
     const rejected=[];
     for(const file of files){
       if(rows.length>=MAX_FILES){rejected.push('Maximum 24 files per batch.');break;}
-      const reason=mediaIssue(file);
+      const reason=workerLimit && file.size>100000000?'File exceeds 100 MB.':mediaIssue(file);
       if(reason){rejected.push(file.name+': '+reason);continue;}
       if(rows.some(r=>r.file.name===file.name&&r.file.size===file.size&&r.file.lastModified===file.lastModified))continue;
       const r={file,percent:0,phase:'ready',label:'Ready to upload',uploaded:false,path:null};

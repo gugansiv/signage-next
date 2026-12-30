@@ -1303,6 +1303,7 @@ async function act(action, id, kind) {
     const isCurrent = () => generation === sessionGeneration && token && (state?.studio || 'cafe') === studio && !state?.platformOnly;
     return mediaUpload({
       dialog, modal, body, isCurrent,
+      workerLimit: state.workerUploadLimit,
       scope: state.mediaStorage==='r2' ? 'Cloudflare R2 media storage' : 'Uploads disabled. Connect Cloudflare R2 and enable writes.',
       setWorking: value => {working = value;},
       transfer: async (file, progress) => {

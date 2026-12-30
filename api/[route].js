@@ -302,6 +302,7 @@ export default async function handler(req, res) {
           });
       return res.json({
         ...data,
+        workerUploadLimit: typeof r2Config()?.bucket==='object',
         mediaStorage: r2WriteEnabled() && r2Config() ? 'r2' : 'disabled',
         screens: screens.map(publicScreen),
         ...ctx,

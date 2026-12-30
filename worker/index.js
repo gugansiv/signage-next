@@ -16,13 +16,13 @@ export default {
           const response = await dispatch(request, env, handler, kiosk);
           if (!response.ok) return response;
           if (!cached || cached.until <= Date.now()) {
-            cached = { status: await checkDatabase(studioConnection(env), query), until: Date.now() + 60000 };
+            cached = { status: await checkDatabase(env.HYPERDRIVE?.connectionString || studioConnection(env), query), until: Date.now() + 60000 };
           }
-          return Response.json({ ...await response.json(), databaseConfigured: Boolean(env.STUDIO_DB_PASSWORD || env.DATABASE_URL), databaseStatus: cached.status },
+          return Response.json({ ...await response.json(), databaseConfigured: Boolean(env.HYPERDRIVE || env.STUDIO_DB_PASSWORD || env.DATABASE_URL), databaseStatus: cached.status },
             { headers: { 'Cache-Control': 'no-store' } });
-        });
+        }, env.HYPERDRIVE);
       }
-      return withRequestDatabase(context, () => dispatch(request, env, handler, kiosk));
+      return withRequestDatabase(context, () => dispatch(request, env, handler, kiosk), env.HYPERDRIVE);
     }
     if (path === '/pair') return Response.redirect(url.origin + '/#pair', 302);
     if (path === '/tv' || path === '/media/player' || path === '/media/player/') {

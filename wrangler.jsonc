@@ -20,5 +20,11 @@
       "/media/player/*"
     ],
     "not_found_handling": "single-page-application"
-  }
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "5324011e933241cca0bc62419a976498"
+    }
+  ]
 }

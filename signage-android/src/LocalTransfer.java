@@ -1,4 +1,4 @@
-package uk.co.bonappetitcafe.signage;
+package uk.co.bonappetitcafe.signage.chromebook;
 
 import java.io.*;
 import java.net.*;

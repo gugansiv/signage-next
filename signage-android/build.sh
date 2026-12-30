@@ -19,3 +19,4 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath
 "$BT/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
 "$BT/apksigner" sign --ks "$SIGNAGE_KEY" --ks-pass env:SIGNAGE_KEY_PASS --out Signage.apk "$out/aligned.apk"
 "$BT/apksigner" verify --verbose Signage.apk
+bash verify-release.sh Signage.apk

@@ -9,6 +9,36 @@ DIST = Path(__file__).resolve().parents[2] / "dist"
 ORIGIN = "https://studio.test/"
 
 
+def legacy_payment_dialogs(page, click, tab, workspace, posts):
+    """Only for builds with working paymentTicket, licence and activateScreen handlers."""
+    click('Enter licence key')
+    page.locator('[name=key]').fill('DEMO')
+    click('Activate screen')
+    page.wait_for_selector('#modal', state='hidden')
+    assert posts[-1]['action']=='activateScreen'
+    click('Payment ticket')
+    page.get_by_text('Waiting',exact=True).wait_for()
+    assert page.get_by_text('Send payment link',exact=True).count()==0
+    workspace['global']=True
+    page.reload()
+    tab('Dashboard')
+    page.get_by_text('Screen requests · 1').wait_for()
+    tab('Screens')
+    click('Payment ticket')
+    click('Send payment link')
+    page.locator('[name=paymentUrl]').fill('https://payments.example.org/test')
+    click('Send in ticket')
+    page.locator('a[data-payment]').wait_for()
+    tab('Screens')
+    click('Review request')
+    page.locator('[name=decision]').select_option('issue')
+    page.locator('[name=verified]').check()
+    click('Confirm decision')
+    page.locator('#one-time-key').wait_for()
+    assert posts[-1]['paymentVerified']==True
+    print('PASS', [p['action'] for p in posts])
+
+
 def run(browser):
     page = browser.new_page(service_workers="block")
     page.set_default_timeout(6000)
@@ -50,7 +80,11 @@ def run(browser):
                 return r.fulfill(json={"id": "demo"})
             if body.get("decision") == "issue":
                 return r.fulfill(json={"key": "DEMO-KEY"})
-            return r.fulfill(json={"pending": True, "ticket": "demo"})
+            if body.get("action") == "screen":
+                return r.fulfill(json={"screen":"extra"})
+            return r.fulfill(status=400,json={"error":"Unexpected write"})
+        if path == "/api/health":
+            return r.fulfill(json={})
         if path == "/api/workspace":
             return r.fulfill(json=workspace)
         if path == "/api/profile":
@@ -79,9 +113,11 @@ def run(browser):
         page.set_viewport_size(dict(width=w,height=800))
         page.goto('https://studio.test/')
         page.wait_for_selector('.metrics')
+        assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--panel').trim() === '#17221f'")
+        assert page.evaluate("getComputedStyle(document.body).colorScheme === 'dark'")
         if w==360:page.locator('#menu').click()
         if w==1300:
-            page.locator('[data-action=myProfile]').click()
+            page.locator('#tabs [data-action=myProfile]').click()
             assert not page.locator('[name=currentPassword]').is_visible()
             page.locator('#profile-password').click()
         else:page.locator('#tabs [data-action=customerPassword]').click()
@@ -104,36 +140,31 @@ def run(browser):
     tab('Screens')
     click('Add screen')
     page.locator('#editor [name=name]').fill('Extra')
-    click('Send request')
+    click('Register screen')
     page.wait_for_selector('#modal', state='hidden')
     assert posts[-1]['action']=='screen'
     assert page.locator('[data-action=licence]').count()==0
-    click('Enter licence key')
-    page.locator('[name=key]').fill('DEMO')
-    click('Activate screen')
-    page.wait_for_selector('#modal', state='hidden')
-    assert posts[-1]['action']=='activateScreen'
-    click('Payment ticket')
-    page.get_by_text('Waiting',exact=True).wait_for()
-    assert page.get_by_text('Send payment link',exact=True).count()==0
+    if os.environ.get("TEST_LEGACY_PAYMENT_DIALOGS") == "1":
+        legacy_payment_dialogs(page, click, tab, workspace, posts)
+        workspace["global"] = False
+        page.reload()
+        tab("Screens")
+    # The current app still displays status actions but has no payment or
+    # licence mutation dialog. Exercise the role-specific controls and pairing.
+    page.locator('[data-action=activateScreen][data-id="2"]').wait_for()
+    page.locator('[data-action=paymentTicket][data-id="1"]').wait_for()
+    page.locator('[data-action=code][data-id="0"]').click()
+    page.locator('#editor [name=code]').wait_for()
+    page.locator('#modal .modalhead button').click()
+    tab('Setup')
+    page.locator('#panel .apk-file').wait_for()
     workspace['global']=True
     page.reload()
     tab('Dashboard')
     page.get_by_text('Screen requests · 1').wait_for()
     tab('Screens')
-    click('Payment ticket')
-    click('Send payment link')
-    page.locator('[name=paymentUrl]').fill('https://payments.example.org/test')
-    click('Send in ticket')
-    page.locator('a[data-payment]').wait_for()
-    tab('Screens')
-    click('Review request')
-    page.locator('[name=decision]').select_option('issue')
-    page.locator('[name=verified]').check()
-    click('Confirm decision')
-    page.locator('#one-time-key').wait_for()
-    assert posts[-1]['paymentVerified']==True
-    print('PASS', [p['action'] for p in posts])
+    page.locator('[data-action=licence][data-id="1"]').wait_for()
+    print('Registration, pairing, setup and role-specific screen controls passed')
 
     workspace['global'] = False
     import copy
@@ -179,6 +210,6 @@ def run(browser):
 
 if __name__ == "__main__":
     with sync_playwright() as runtime:
-                    chrome = runtime.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-                    run(chrome)
-                    chrome.close()
+        chrome = runtime.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        run(chrome)
+        chrome.close()

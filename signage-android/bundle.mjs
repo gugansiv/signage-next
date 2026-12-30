@@ -18,6 +18,8 @@ const [chunk, ...other] = output.output;
 if (other.length || chunk.type !== 'chunk') throw Error('Unexpected player assets');
 writeFileSync('signage-android/assets/android-player.js', chunk.code);
 const html = readFileSync('player.html', 'utf8')
+  .replace('<link rel="stylesheet" href="/serenity.css">', () =>
+    '<style>' + readFileSync('public/serenity.css','utf8').replaceAll("url('/quiet-lake.svg')", "url(data:image/svg+xml;base64," + readFileSync('public/quiet-lake.svg').toString('base64') + ")") + '</style>')
   .replace(/<link[^>]+>/g, '')
   .replace(
     '<script type="module" src="/src/player.js">',

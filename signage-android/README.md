@@ -4,19 +4,27 @@ Install Signage.apk on Android 6 or later with a current Android System WebView.
 ## Kiosk operation
 For an unmanaged display, turn on Android app pinning in Settings, set a device lock PIN, and enable the setting that requires the PIN when unpinning. Follow the Android confirmation. The system shows the device-specific gesture or key combination to unpin. To pin later, press Back in the unpinned player and choose Pin display. After a restart, ordinary screen pinning must be enabled again. Some TV firmware omits screen pinning or Home selection.
 
-For a dedicated managed device, configure your EMM in device-owner mode. Allowlist uk.co.bonappetitcafe.signage for Lock Task and configure its Player activity as the persistent Home app or kiosk startup app. On resume the app requests Lock Task when allowlisted. Use the EMM to release the device from kiosk mode. Test switching apps, reboot, media playback, pairing and operator recovery on your hardware before customer use.
+For a dedicated managed device, configure your EMM in device-owner mode. Allowlist uk.co.bonappetitcafe.signage.chromebook for Lock Task and configure its Player activity as the persistent Home app or kiosk startup app. On resume the app requests Lock Task when allowlisted. Use the EMM to release the device from kiosk mode. Test switching apps, reboot, media playback, pairing and operator recovery on your hardware before customer use.
 
 ## Building an update
 Requires Bash, zip, a JDK with jdk.compiler, Android SDK platform 35 and Android Build Tools 35.0.0. Increase android:versionCode in AndroidManifest.xml. Export BT, ANDROID_JAR, SIGNAGE_KEY and SIGNAGE_KEY_PASS as described in build.sh, then run ./build.sh. The private owner backup contains the release signing key and its password. Store this backup securely and only distribute the APK to devices.
 
-## Version 1.4 (5)
+## Version 1.5 (6)
 
-Build and sign with the original release certificate to install over 1.3 without clearing app data. Keep Android System WebView current. For builds, install the
+For unattended startup select **Open player**, then **Back → Choose Home app for startup → Ligera Studio Player** and confirm the Android default. Unpin first if the menu is locked. On supported devices Android starts the selected Home app after boot and unlock. Restore the original launcher in Android Settings before uninstalling. For dedicated managed displays, allowlist only the player, configure persistent Home and retain a tested EMM recovery action to remove the allowlist. This APK does not enroll itself as device owner or override Android security screens.
+
+The player requests protection against non-system overlays on Android 12 and later. On Android 8 and later it recreates a failed WebView renderer. Failed startup retries automatically with backoff. The Android package includes the player theme for offline starts. Local imports keep the previous frame while loading another item, use one video decoder, loop single videos natively and skip stalled video. Codec availability, hardware and WebView versions determine frame timing. Test the actual display with its longest video before unattended use.
+
+## Upgrade notes
+
+Version 1.5 updates Chromebook Player 1.1 in place with the same signing certificate. Do not uninstall or clear storage. Android stops the old process during installation. Test on one screen, reopen the player and confirm the playlist before updating another. An EMM can schedule installation and restart the persistent Home activity. Normal playlist changes require no APK install.
+
+The separate Signage 1.4 app uses a different package. Keep it installed during migration and pair the new app separately. No pair tokens are copied across servers or packages. Keep Android System WebView current. For builds, install the
 repository's Node dependencies with npm ci first. build.sh bundles the player
 from the current checkout and removes the temporary assets on exit.
 
 The default for new installations is https://studio.bonappetitcafe.co.uk/.
-Existing studio selections are retained. Back → Switch studio offers the café domain,
+Existing Chromebook installations retain their server and app-private files. Back → Switch studio offers the Chromebook server,
 studio.bonappetitcafe.co.uk and signage-next.bonappetitcafeuk.workers.dev. Pair separately
 on each origin. The built-in player starts without a network, even without a
 controlling service worker. Connect once and wait for the save confirmation
@@ -50,7 +58,7 @@ Do not use the local HTTP page on public, shared or untrusted networks.
 With a JDK, from signage-android run
 
     javac -d /tmp/signage-test src/LocalTransfer.java test/TransferTest.java
-    java -ea -cp /tmp/signage-test uk.co.bonappetitcafe.signage.TransferTest
+    java -ea -cp /tmp/signage-test uk.co.bonappetitcafe.signage.chromebook.TransferTest
 
 On the intended hardware check an in-place upgrade, a cold offline restart,
 video play through a loop, a rejected and an interrupted upload, a successful

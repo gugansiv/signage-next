@@ -29,3 +29,29 @@ input[type=file]::file-selector-button {
   background:var(--raised);color:var(--ink);border:1px solid var(--edge);
   padding:7px 10px;border-radius:7px;margin-right:9px;font:inherit;cursor:pointer
 }
+
+/* Separate the APK download QR from active display-pairing credentials. */
+.apk-install {
+  min-width:0;font:500 14px/1.5 system-ui,sans-serif;color:var(--ink);
+  border:1px solid var(--edge);background:var(--glass);border-radius:12px;
+  padding:5px 14px;margin-top:14px;
+}
+.entry-devices>.apk-install {margin:0;flex:1.6}
+.apk-install .apk-links {display:flex;flex-wrap:wrap;align-items:center;gap:0 18px}
+.apk-install .apk-links a,.apk-install .apk-links button {
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;
+  padding:0;margin:0;font:inherit;font-weight:600;color:var(--accent);
+  background:none;border:0;box-shadow:none;cursor:pointer;text-underline-offset:4px;
+}
+.apk-install .apk-links button {text-decoration:underline}
+.apk-install .apk-links .apk-file {color:var(--gold);font-weight:700;text-decoration:none}
+.apk-install .apk-links .apk-checksum {color:var(--muted);font-size:13px}
+.apk-install .apk-links :is(a,button):hover {color:var(--ink);text-decoration:underline}
+.apk-install .apk-scan:not([hidden]) {
+  display:flex;align-items:center;gap:16px;flex-wrap:wrap;border-top:1px solid var(--edge);
+  padding:14px 0 10px;color:var(--muted)
+}
+.apk-install .apk-scan span {flex:1 1 140px;max-width:36ch}
+.apk-install .apk-scan canvas {width:min(100%,205px)!important;height:auto!important;border-radius:8px}
+@media(max-width:880px){.entry-devices>.apk-install {margin-top:10px}}
+@media(max-width:620px){.apk-install .apk-file {width:100%}}

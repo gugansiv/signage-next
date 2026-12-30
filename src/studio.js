@@ -1,3 +1,4 @@
+import { mountAndroidDownload } from './android-download.js';
 import { authSettings, linked, recoveryUI } from './auth-ui.js';
 import './studio-polish.css';
 import './evening-sunshine.css';
@@ -30,6 +31,7 @@ const $ = (s) => document.querySelector(s),
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
     );
+mountAndroidDownload($('#login .entry-devices'));
 const recovery = recoveryUI({form, dialog, label});
 let emailAuth = false;
 authSettings.then(({enabled})=>{
@@ -606,10 +608,12 @@ function draw(dashboard) {
       if ($('#account-list')) $('#account-list').textContent = e.message;
     });
   }
-  if (tab === 'Setup')
+  if (tab === 'Setup') {
     panel.innerHTML =
       heading('Player setup') +
       '<div class="box"><h3>Connect a business display</h3><ol><li>Open Screens, register your display and assign a playlist.</li><li>Open <a href=/tv>/tv</a> on the display. Scan its QR code or select Pair display on your phone or laptop.</li><li>Enable full screen, keep the device powered, and confirm its last contact in Screens.</li></ol></div>';
+    mountAndroidDownload(panel);
+  }
   if (tab === 'Screens')
     panel.innerHTML =
       '<div class="overview-head fleet-title"><div><p>' +

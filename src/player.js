@@ -1,3 +1,4 @@
+import { playbackBuffer, upcoming } from './playback-buffer.js';
 import { openLink, closeLink } from './wifi.js';
 import { requestJSON } from './network.js';
 import {
@@ -56,7 +57,7 @@ function receiveAlert(feed) {
   displayAlert(feed.broadcast);
   delete feed.broadcast;
 }
-function mediaNode(asset) {
+function mediaNode(asset, preload) {
   const text = asset.mime === 'text/plain';
   if (asset.mime === 'text/html') {
     const frame = document.createElement('iframe');
@@ -74,7 +75,10 @@ function mediaNode(asset) {
     el.alt = asset.name;
     el.muted = true;
     el.playsInline = true;
-    el.autoplay = true;
+    if (el.tagName === 'VIDEO') {
+      el.autoplay = !preload;
+      el.preload = preload || 'auto';
+    }
     el.style.objectFit = fit;
     el.src = asset.url;
   }
@@ -135,7 +139,10 @@ function configure(display = {}, regions = {}) {
   stage.style.backgroundColor=display.background||'';
   fading = !!display.fade;
   main.style.gridArea = 'main';
-  grid.querySelectorAll('aside').forEach((el) => el.remove());
+  grid.querySelectorAll('aside').forEach((el) => {
+    el.querySelectorAll('video').forEach(release);
+    el.remove();
+  });
   for (const z of zones(layout).slice(1)) {
     if (!regions[z]) continue;
     const box = document.createElement('aside');
@@ -195,7 +202,9 @@ let items = [],
   current,
   stopped = false;
 function message(text) {
+  buffer.clear();
   cancelSlot();
+  main.querySelectorAll('video').forEach(release);
   main.replaceChildren();
   main.textContent = text;
   document.body.classList.remove('playing');
@@ -243,7 +252,10 @@ function release(el) {
   }
   el.remove();
 }
+const buffer = playbackBuffer(mediaNode, release);
+let finishFade;
 function cancelSlot() {
+  finishFade?.();
   clearTimeout(timer);
   if (!current) return;
   const el = current;
@@ -265,7 +277,7 @@ function play() {
   if(mixed && !choice){message('Playback complete.');return;}
   const slot = mixed ? choice.item : items[index % items.length];
   const item = !mixed && slot.advert && adverts.length ? adverts[adIndex++ % adverts.length] : slot;
-  const el = mediaNode(item),
+  const el = buffer.take(item),
     video = el.tagName === 'VIDEO';
   const seconds = playbackSeconds(item);
   let visible = false,
@@ -282,6 +294,13 @@ function play() {
       message('Playback complete.');
       return;
     }
+    // A single still needs no reload or fade at its own loop boundary.
+    if (visible && items.length === 1 && items[0] === item && !slot.advert &&
+        el.tagName === 'IMG' && el.naturalWidth) {
+      if (!alertId) record(item);
+      watch(seconds * 1000);
+      return;
+    }
     index = (index + 1) % items.length;
     play();
   }
@@ -292,7 +311,7 @@ function play() {
   function advance() {
     if (
       !mixed && sourceFeed?.display?.loop !== false &&
-      items.length === 1 &&
+      items.length === 1 && items[0].url === item.url &&
       !slot.advert &&
       video &&
       !el.error
@@ -319,16 +338,33 @@ function play() {
       });
     }
     el.style.opacity = '';
-    if (fading && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-      el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 340 });
+    // Keep the old frame underneath during the fade. Never keep an
+    // interactive frame or pairing controls alive behind the playlist.
+    const previous = main.firstElementChild;
+    const dissolve = fading && previous && previous !== el && el.animate &&
+      ['IMG','VIDEO'].includes(previous.tagName) && ['IMG','VIDEO'].includes(el.tagName) &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const node of Array.from(main.childNodes)) {
-      if (node === el) continue;
+      if (node === el || (dissolve && node === previous)) continue;
       if (node.nodeType === 1) release(node);
       else node.remove();
     }
+    if (dissolve) {
+      const fade = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 340 });
+      const finish = () => {
+        if (finishFade !== finish) return;
+        fade.onfinish = fade.oncancel = null;
+        finishFade = undefined;
+        release(previous);
+      };
+      finishFade = fade.onfinish = fade.oncancel = finish;
+    }
     if (!alertId && el.tagName !== 'IFRAME') record(item);
     watch(video ? 20000 : seconds * 1000);
+    const nextItem = upcoming(items, adverts, index, adIndex, mixedCursor, choice, every, loop);
+    if (nextItem && nextItem !== item) buffer.prepare(nextItem, video);
   }
+  if (video || el.tagName === 'IMG') el.style.objectFit = fit;
   el.style.opacity = '0';
   el.onerror = () => {
     if (current === el) watch(1500);
@@ -342,21 +378,46 @@ function play() {
       if (seconds !== null && lastTime >= seconds) advance();
       else watch(20000);
     };
-  } else if (el.tagName !== 'P') el.onload = reveal;
+  } else if (el.tagName === 'IFRAME') el.onload = reveal;
+  else if (el.tagName === 'IMG') {
+    el.onload = () => {
+      if (el.decode) void el.decode().then(reveal, () => {
+        if (el.naturalWidth) reveal();
+        else el.onerror?.();
+      });
+      else reveal();
+    };
+  }
   main.append(el);
   document.body.classList.add('playing');
   watch(20000);
   if (el.tagName === 'P') reveal();
+  else if (el.tagName === 'IMG' && el.complete && el.naturalWidth) el.onload();
+  else if (video && !el.autoplay) {
+    el.preload = 'auto';
+    el.autoplay = true;
+    void el.play().catch(() => {
+      if (current === el && !visible) watch(1500);
+    });
+  }
 }
 let playbackGeneration = 0,
   releaseMedia;
 function retireMedia() {
+  buffer.clear();
   playbackGeneration++;
   releaseMedia?.();
   releaseMedia = null;
 }
 async function applySaved(record) {
   if (paused) return;
+  // A connectivity change shouldn't rewind a movie already playing from the
+  // paired screen's local cloud copy. Wi-Fi overrides are separate playlists.
+  if (!localMode && releaseMedia && record.source === 'cloud' &&
+      record.screen === pair?.id && record.feed.revision === revision) {
+    offlinePlaying = true;
+    return;
+  }
   const request = ++playbackGeneration;
   const copy = await materialize(record);
   if (
@@ -417,7 +478,9 @@ setInterval(() => {
     different(nextAds, adverts) ||
     regions.length !== Object.keys(feed.regions || {}).length
   ) {
+    buffer.clear();
     cancelSlot();
+    main.querySelectorAll('video').forEach(release);
     main.replaceChildren();
     configure(feed.display, Object.fromEntries(regions));
     updateWeather(next.length?feed.display?.weather:null,next.length?feed.weather:null);
@@ -561,9 +624,18 @@ async function syncLoop(manual = false) {
         if (request !== playbackGeneration || pair?.id !== screen || paused ||
             localMode || offlinePlaying || onlineFeed !== feed || releaseMedia) copy.release();
         else {
-          revision = undefined;
+          // Retain the active main slot while the next one switches to disk.
+          // Refresh auxiliary zones immediately if they use signed URLs.
+          const preserve = revision === copy.feed.revision && current &&
+            current.style.opacity !== '0' && !current.error;
+          if (!preserve) revision = undefined;
           applyFeed(copy.feed, false);
           releaseMedia = copy.release;
+          if (preserve && Object.keys(copy.feed.regions || {}).length) {
+            configure(copy.feed.display, Object.fromEntries(
+              Object.entries(copy.feed.regions).filter(([, asset]) => eligible(asset, pair.id))
+            ));
+          }
         }
       }
     }
@@ -668,7 +740,16 @@ window.addEventListener('online', () => {
     void poll();
   }
 });
+const chromebook = location.hostname === 'chromebook-player.ligerasynergy.co.uk';
+let lastPoll = 0;
+if (chromebook) window.ligeraWake = () => {
+  if (pollTimer && !stopped && pair && navigator.onLine && Date.now()-lastPoll >= 15000) {
+    clearTimeout(pollTimer);
+    void poll();
+  }
+};
 async function poll() {
+  lastPoll = Date.now();
   let stage = pair ? 'Playlist' : 'Pairing';
   pollTimer = null;
   let delay = 30000;
@@ -709,7 +790,10 @@ async function poll() {
     updateKey(feed.wifiKey);
     delete feed.wifiKey;
     if (!localMode && saving && onlineFeed?.revision !== feed.revision) cancelSave();
-    if (!localMode && !(releaseMedia && !offlinePlaying && revision === feed.revision)) {
+    const sameLocalLoop = releaseMedia && revision === feed.revision &&
+      !mediaList(feed).some((a) => a.mime === 'text/html');
+    if (!localMode && sameLocalLoop) offlinePlaying = false;
+    if (!localMode && !sameLocalLoop) {
       const saved = loadOffline(pair.id);
       const copy =
         storageReady() &&
@@ -757,6 +841,7 @@ async function poll() {
     }
   } finally {
     if (!pair && stage !== 'Pairing') delay = 250;
+    if (chromebook && !workspaceTag) delay = Math.min(delay, pollFailures ? 5000 : 15000);
     if (!stopped) pollTimer = setTimeout(poll, delay + (delay >= 30000 ? Math.floor(Math.random() * 2000) : 0));
   }
 }

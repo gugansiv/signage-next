@@ -1,4 +1,4 @@
-package uk.co.bonappetitcafe.signage;
+package uk.co.bonappetitcafe.signage.chromebook;
 
 import android.app.*;
 import android.app.admin.DevicePolicyManager;
@@ -9,37 +9,83 @@ import java.net.*;
 import java.util.*;
 import android.graphics.*;
 import android.os.Bundle;
+import android.os.Build;
+import android.content.Intent;
+import android.provider.Settings;
+import android.media.MediaPlayer;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 
 public final class Player extends Activity {
     private static final String ORIGINAL = "studio.bonappetitcafe.co.uk";
-    private static final String LIGERA = "studio.bonappetitcafe.co.uk";
+    private static final String CHROMEBOOK = "chromebook-player.ligerasynergy.co.uk";
     private static final String NEXT = "signage-next.bonappetitcafeuk.workers.dev";
-    private static final String[] STUDIO_HOSTS = {ORIGINAL, LIGERA, NEXT};
-    private static final String[] STUDIO_NAMES = {"Bon Appetit Café (default)", "Ligera Synergy (legacy)", "Ligera Synergy Next"};
+    private static final String[] STUDIO_HOSTS = {ORIGINAL, NEXT, CHROMEBOOK};
+    private static final String[] STUDIO_NAMES = {"Bon Appetit Café (default)", "Ligera Synergy Next", "Chromebook server"};
     private String host, playerUrl;
     private WebView web;
     private FrameLayout root;
     private LinearLayout error;
-    private boolean loaded;
+    private FrameLayout local;
+    private boolean loaded, foreground;
+    private int failures;
+    private final Runnable reconnect = () -> {
+        if (foreground && error != null && local == null) retryPlayer();
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        // Preserve the previous two-server selection when upgrading; new installs use the café domain.
-        String savedHost = getPreferences(0).getString("studioHost", null);
-        host = savedHost == null ? (getPreferences(0).getBoolean("ligera", false) ? LIGERA : ORIGINAL) : savedHost;
+        // 1.1 always used the Chromebook origin. Keep WebView storage scoped
+        // to that origin until the operator explicitly selects another studio.
+        android.content.SharedPreferences prefs = getPreferences(0);
+        String initial = prefs.contains("started") || prefs.contains("local") ? CHROMEBOOK : ORIGINAL;
+        host = prefs.getString("studioHost", initial);
         if (!Arrays.asList(STUDIO_HOSTS).contains(host)) host = ORIGINAL;
+        prefs.edit().putString("studioHost",host).apply();
         playerUrl = "https://" + host + "/android-player.html";
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 31) {
+            try { getWindow().setHideOverlayWindows(true); }
+            catch (SecurityException ignored) { /* Some TV builds omit overlay controls. */ }
+        }
         immerse();
         root = new FrameLayout(this);
-        web = new WebView(this);
-        root.addView(web);
+        root.setBackgroundColor(Color.BLACK);
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        recoverLocal();
+        if (managed() || getPreferences(0).getBoolean("started", false)) openPlayer();
+        else new AlertDialog.Builder(this).setTitle("Welcome to Ligera Synergy Signage")
+            .setMessage("Pin this display to keep the player on screen. Android will show how to unpin it. You can also open the player first and press Back for options.")
+            .setPositiveButton("Pin display", (d,w) -> { openPlayer(); pin(); })
+            .setNegativeButton("Open player", (d,w) -> openPlayer())
+            .setOnCancelListener(d -> openPlayer()).show();
+    }
+
+    private final Runnable heartbeat = new Runnable() {
+        @Override public void run() {
+            if (!foreground || !CHROMEBOOK.equals(host)) return;
+            if (web != null && playerUrl.equals(web.getUrl()) && local == null)
+                web.evaluateJavascript("window.ligeraWake && window.ligeraWake()",null);
+            ui.postDelayed(this,15000);
+        }
+    };
+    private void createWeb() {
+        web = new WebView(this);
+        root.addView(web, 0, new FrameLayout.LayoutParams(-1,-1));
         WebSettings settings = web.getSettings();
+        WebView.setWebContentsDebuggingEnabled(false);
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.setFilterTouchesWhenObscured(true);
+        web.setBackgroundColor(Color.BLACK);
         settings.setJavaScriptEnabled(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        if (Build.VERSION.SDK_INT >= 26) settings.setSafeBrowsingEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
@@ -47,6 +93,15 @@ public final class Player extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view != web) return true;
+                disposeWeb();
+                if (!isFinishing() && !isDestroyed()) showError();
+                return true;
+            }
+            @Override public void onPageCommitVisible(WebView v, String url) {
+                if (v == web && error == null && playerUrl.equals(url)) failures = 0;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
                 boolean html = url.equals(playerUrl);
@@ -69,21 +124,31 @@ public final class Player extends Activity {
                 return !allowed(Uri.parse(url));
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) showError();
+                if (v == web && r.isForMainFrame()) showError();
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) {
-                if (r.isForMainFrame() && e.getStatusCode() >= 400) showError();
+                if (v == web && r.isForMainFrame() && e.getStatusCode() >= 400) showError();
             }
         });
-        recoverLocal();
-        if (managed() || getPreferences(0).getBoolean("started", false)) openPlayer();
-        else new AlertDialog.Builder(this).setTitle("Welcome to Ligera Synergy Signage")
-            .setMessage("Pin this display to keep the player on screen. Android will show how to unpin it. You can also open the player first and press Back for options.")
-            .setPositiveButton("Pin display", (d,w) -> { openPlayer(); pin(); })
-            .setNegativeButton("Open player", (d,w) -> openPlayer())
-            .setOnCancelListener(d -> openPlayer()).show();
     }
-
+    private void disposeWeb() {
+        if (web == null) return;
+        WebView old = web;
+        web = null;
+        root.removeView(old);
+        old.destroy();
+    }
+    private void retryPlayer() {
+        ui.removeCallbacks(reconnect);
+        if (error != null) { root.removeView(error); error = null; }
+        try {
+            if (web == null) createWeb();
+            web.loadUrl(playerUrl);
+        } catch (RuntimeException unavailable) {
+            disposeWeb();
+            showError();
+        }
+    }
     private boolean allowed(Uri u) {
         return "https".equalsIgnoreCase(u.getScheme()) && host.equalsIgnoreCase(u.getHost())
             && (u.getPort() == -1 || u.getPort() == 443) && u.getUserInfo() == null
@@ -91,10 +156,11 @@ public final class Player extends Activity {
     }
     private void openPlayer() {
         getPreferences(0).edit().putBoolean("started", true).apply();
-        if (!loaded) { loaded = true; if (local == null) web.loadUrl(playerUrl); }
+        if (!loaded) { loaded = true; if (local == null) retryPlayer(); }
     }
     private boolean managed() {
-        return getSystemService(DevicePolicyManager.class).isLockTaskPermitted(getPackageName());
+        DevicePolicyManager policy = getSystemService(DevicePolicyManager.class);
+        return policy != null && policy.isLockTaskPermitted(getPackageName());
     }
     private int lockState() {
         return getSystemService(ActivityManager.class).getLockTaskModeState();
@@ -102,21 +168,51 @@ public final class Player extends Activity {
     private void pin() {
         if (lockState() == ActivityManager.LOCK_TASK_MODE_NONE) {
             try { startLockTask(); }
-            catch (SecurityException e) { Toast.makeText(this, "Android could not lock this display. Check the device kiosk settings.", Toast.LENGTH_LONG).show(); }
+            catch (SecurityException | IllegalStateException e) { Toast.makeText(this, "Android could not lock this display. Check the device kiosk settings.", Toast.LENGTH_LONG).show(); }
         }
     }
     @Override protected void onResume() {
         super.onResume();
-        if (managed()) pin();
+        foreground = true;
+        ui.post(heartbeat);
+        immerse();
+        if (managed() && !getSystemService(KeyguardManager.class).isKeyguardLocked()) pin();
+        if (web != null) web.onResume();
+        if (error != null) ui.postDelayed(reconnect, 1000);
+        if (local != null && local.getChildCount() == 0) nextLocal();
+    }
+    @Override protected void onPause() {
+        foreground = false;
+        ui.removeCallbacks(heartbeat);
+        ui.removeCallbacks(reconnect);
+        if (web != null) web.onPause();
+        super.onPause();
+    }
+    private void selectHome() {
+        try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); }
+        catch (android.content.ActivityNotFoundException | SecurityException e) {
+            toast("Select Ligera Studio Player in Settings → Default apps → Home, if supported.");
+        }
     }
     private void immerse() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = getWindow().getInsetsController();
+            if (bars != null) {
+                bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(WindowInsets.Type.systemBars());
+                return;
+            }
+        }
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus) immerse();
+        if (focus) {
+            immerse();
+            if (foreground && managed() && !getSystemService(KeyguardManager.class).isKeyguardLocked()) pin();
+        }
     }
     private void showError() {
         if (error != null || local != null) return;
@@ -125,12 +221,13 @@ public final class Player extends Activity {
         error.setGravity(Gravity.CENTER);
         error.setBackgroundColor(0xff173b37);
         TextView title = new TextView(this);
-        title.setText("Signage couldn’t load the player");
+        title.setText("Retrying player automatically. Check Android System WebView.");
         title.setTextSize(22);
         error.addView(title);
         Button retry = new Button(this);
         retry.setText("Retry connection");
-        retry.setOnClickListener(v -> { root.removeView(error); error = null; web.loadUrl(playerUrl); });
+        retry.setOnClickListener(v -> retryPlayer());
+        if (foreground) ui.postDelayed(reconnect, 1000L << Math.min(5, failures++));
         error.addView(retry);
         root.addView(error);
         retry.requestFocus();
@@ -139,7 +236,7 @@ public final class Player extends Activity {
     private int session, playId;
     private LocalTransfer transfer;
     private AlertDialog transferDialog;
-    private View local;
+
     private File[] loop;
     private int cursor;
     private File folder(String name) { return new File(getFilesDir(), name); }
@@ -156,63 +253,139 @@ public final class Player extends Activity {
         if (dirs != null) for (File f : dirs) discard(f);
         if (getPreferences(0).getBoolean("local",false)) startLocal();
     }
-    private void stopLocal() {
+    // One decoder at a time. TextureView keeps its last frame while a successor loads.
+    private MediaPlayer decoder;
+    private void releaseDecoder() {
+        MediaPlayer old = decoder;
+        decoder = null;
+        if (old != null) old.release();
+    }
+    private void clearLocal() {
         playId++;
-        if (local instanceof VideoView) ((VideoView)local).stopPlayback();
+        releaseDecoder();
+        if (local != null) local.removeAllViews();
+    }
+    private void stopLocal() {
+        clearLocal();
         if (local != null) root.removeView(local);
         local = null;
     }
     private void cloud() {
         stopLocal();
         getPreferences(0).edit().putBoolean("local",false).apply();
-        web.setVisibility(View.VISIBLE);
-        web.onResume();
-        if (error != null) { root.removeView(error); error = null; }
-        web.loadUrl(playerUrl);
+        retryPlayer();
     }
     private void startLocal() {
-        loop = folder("playlist").listFiles();
-        if (loop == null || loop.length == 0) { toast("No local playlist saved."); return; }
-        Arrays.sort(loop);
+        File[] files = folder("playlist").listFiles();
+        if (files == null || files.length == 0) { toast("No local playlist saved."); return; }
+        Arrays.sort(files);
+        loop = files;
         cursor = 0;
         getPreferences(0).edit().putBoolean("local",true).apply();
+        ui.removeCallbacks(reconnect);
         if (error != null) { root.removeView(error); error = null; }
-        web.onPause();
-        web.setVisibility(View.GONE);
-        nextLocal();
+        disposeWeb();
+        stopLocal();
+        local = new FrameLayout(this);
+        root.addView(local);
+        if (foreground) nextLocal();
+    }
+    private void reveal(View next) {
+        next.setAlpha(1f);
+        for (int i=local.getChildCount()-1; i>=0; i--)
+            if (local.getChildAt(i) != next) local.removeViewAt(i);
     }
     private void nextLocal() {
-        stopLocal();
-        int id = playId;
-        File f = loop[cursor++ % loop.length];
+        int id = ++playId;
+        releaseDecoder();
+        File file = loop[cursor];
+        cursor = (cursor+1) % loop.length;
         Runnable next = () -> { if (id == playId) nextLocal(); };
-        if (f.getName().endsWith(".mp4") || f.getName().endsWith(".webm")) {
-            VideoView video = new VideoView(this);
-            local = video;
-            root.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-            video.setOnPreparedListener(mp -> { mp.setVolume(0,0); video.start(); });
-            video.setOnCompletionListener(mp -> next.run());
-            video.setOnErrorListener((mp,a,b) -> { ui.postDelayed(next,1500); return true; });
-            video.setVideoPath(f.getAbsolutePath());
-            ui.postDelayed(() -> { if (id == playId && !video.isPlaying()) next.run(); },20000);
+        if (file.getName().endsWith(".mp4") || file.getName().endsWith(".webm")) {
+            TextureView video = new TextureView(this);
+            video.setAlpha(0.01f); // Keep texture updates flowing until first frame.
+            Runnable skip = () -> {
+                if (id != playId) return;
+                if (video.getAlpha() < 1f) local.removeView(video);
+                ui.postDelayed(next, 1500);
+            };
+            video.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                private int width, height;
+                private boolean visible;
+                private long lastFrame;
+                private final Runnable watchdog = new Runnable() {
+                    @Override public void run() {
+                        if (id != playId) return;
+                        if (android.os.SystemClock.uptimeMillis() - lastFrame >= 30000) skip.run();
+                        else ui.postDelayed(this, 15000);
+                    }
+                };
+                private void fit() {
+                    if (width<1 || height<1 || video.getWidth()<1 || video.getHeight()<1) return;
+                    float w=video.getWidth(), h=video.getHeight();
+                    float scale=Math.min(w/width,h/height);
+                    Matrix m=new Matrix();
+                    m.setScale(scale*width/w,scale*height/h,w/2,h/2);
+                    video.setTransform(m);
+                }
+                @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int w, int h) {
+                    if (id != playId) return;
+                    try {
+                        releaseDecoder();
+                        MediaPlayer mp = decoder = new MediaPlayer();
+                        Surface surface = new Surface(texture);
+                        try { mp.setSurface(surface); } finally { surface.release(); }
+                        mp.setDataSource(file.getAbsolutePath());
+                        mp.setVolume(0,0);
+                        mp.setLooping(loop.length == 1);
+                        mp.setOnVideoSizeChangedListener((p,x,y) -> { width=x; height=y; fit(); });
+                        mp.setOnPreparedListener(p -> {
+                            if (decoder == p && id == playId) {
+                                try { p.start(); } catch (IllegalStateException e) { skip.run(); }
+                            }
+                        });
+                        mp.setOnCompletionListener(p -> { if (decoder == p) ui.post(next); });
+                        mp.setOnErrorListener((p,a,b) -> { if (decoder == p) skip.run(); return true; });
+                        mp.prepareAsync();
+                    } catch (IOException | RuntimeException badVideo) { skip.run(); }
+                }
+                @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h) { fit(); }
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture t) {
+                    lastFrame = android.os.SystemClock.uptimeMillis();
+                    if (!visible && id == playId) {
+                        ui.postDelayed(watchdog, 30000);
+                        visible=true;
+                        video.post(() -> { if (id == playId) reveal(video); });
+                    }
+                }
+                @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture t) {
+                    if (id == playId) releaseDecoder();
+                    return true;
+                }
+            });
+            local.addView(video);
+            ui.postDelayed(() -> { if (id == playId && video.getAlpha()<1f) skip.run(); },20000);
         } else {
-            ImageView image = new ImageView(this);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            local = image;
-            root.addView(image);
             new Thread(() -> {
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inJustDecodeBounds = true;
-                BitmapFactory.decodeFile(f.getPath(),opts);
+                BitmapFactory.decodeFile(file.getPath(),opts);
                 opts.inJustDecodeBounds = false;
                 opts.inSampleSize = 1;
-                while (opts.outWidth/opts.inSampleSize > 4096 || opts.outHeight/opts.inSampleSize > 4096)
+                long pixels = Math.min(8294400L, Runtime.getRuntime().maxMemory()/24);
+                while (opts.outWidth/opts.inSampleSize > 4096 || opts.outHeight/opts.inSampleSize > 4096 ||
+                    (long)(opts.outWidth/opts.inSampleSize)*(opts.outHeight/opts.inSampleSize)>pixels)
                     opts.inSampleSize *= 2;
-                Bitmap bitmap = BitmapFactory.decodeFile(f.getPath(),opts);
+                Bitmap bitmap = BitmapFactory.decodeFile(file.getPath(),opts);
                 ui.post(() -> {
                     if (id != playId) return;
+                    if (bitmap == null) { ui.postDelayed(next,1500); return; }
+                    ImageView image = new ImageView(this);
+                    image.setScaleType(ImageView.ScaleType.FIT_CENTER);
                     image.setImageBitmap(bitmap);
-                    ui.postDelayed(next,bitmap == null ? 1500 : 10000);
+                    local.addView(image);
+                    reveal(image);
+                    if (loop.length > 1) ui.postDelayed(next,10000);
                 });
             }).start();
         }
@@ -221,7 +394,7 @@ public final class Player extends Activity {
     @Override public void onBackPressed() {
         if (lockState() != ActivityManager.LOCK_TASK_MODE_NONE) return;
         new AlertDialog.Builder(this).setTitle("Display options")
-            .setItems(new String[]{"Receive over Wi-Fi","Play local playlist","Return to studio","Pin display","Exit player","Switch studio"},
+            .setItems(new String[]{"Receive over Wi-Fi","Play local playlist","Return to studio","Pin display","Exit player","Switch studio","Choose Home app for startup"},
                 (d,i) -> {
                     if (i==0) receive();
                     if (i==1) startLocal();
@@ -229,6 +402,7 @@ public final class Player extends Activity {
                     if (i==3) pin();
                     if (i==4) finish();
                     if (i==5) chooseStudio();
+                    if (i==6) selectHome();
                 }).show();
     }
     private void chooseStudio() {
@@ -328,13 +502,14 @@ public final class Player extends Activity {
     }
     @Override protected void onStop() {
         cancelTransfer();
+        if (local != null) clearLocal();
         super.onStop();
     }
     @Override protected void onDestroy() {
         cancelTransfer();
         stopLocal();
         ui.removeCallbacksAndMessages(null);
-        web.destroy();
+        disposeWeb();
         super.onDestroy();
     }
 }

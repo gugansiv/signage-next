@@ -1,3 +1,4 @@
+import { mountAndroidDownload } from './android-download.js';
 import { requestJSON } from './network.js';
 import { studioOrigin } from './studio-origin.js';
 import QRCode from 'qrcode';
@@ -27,8 +28,9 @@ export async function connectKiosk(main) {
     <p class="player-shortcut">Player shortcut · <a href="/tv">Open Ligera Synergy player</a></p><p role="status" id="tv-status">Getting a pairing code…</p></section>`;
   const status = main.querySelector('#tv-status'),
     code = main.querySelector('#tv-code'),
-    canvas = main.querySelector('canvas'),
+    canvas = main.querySelector('.pair-card canvas'),
     link = main.querySelector('#pair-link');
+  mountAndroidDownload(main.querySelector('.pairing'));
   canvas.hidden = true;
   for (;;) {
     try {

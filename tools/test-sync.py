@@ -52,3 +52,30 @@ with tempfile.TemporaryDirectory() as temp:
  assert run()==1
  assert dst['screens'][1]['rules'][0]['every']==4
  print('All tests passed')
+
+class MetadataOnly(Fake):
+ def verify(self,a):raise AssertionError('No remote reads expected')
+ def call(self,route,cmd):
+  assert route=='workspace' and cmd['action']!='asset'
+  return super().call(route,cmd)
+with tempfile.TemporaryDirectory() as temp:
+ os.environ['HOME']=temp
+ s.MEDIA=Path(temp)
+ (s.MEDIA/source).mkdir()
+ (s.MEDIA/source/'poster.png').write_bytes(b'image')
+ sha=hashlib.sha256(b'image').hexdigest()
+ def entry(name):
+  return dict(id=uid(),storage='r2',name=name,mime='image/png',path='media/'+cloud+'/'+str(uuid.uuid5(uuid.UUID(cloud),'ligera-import:'+name))+'.png')
+ dst=dict(assets=[entry('unrelated')],screens=[original],playlists=[],version='new',studio=cloud,mediaStorage='r2',business='Bon Appetit Cafe')
+ try:s.Sync(src,dst,MetadataOnly()).plan(True)
+ except s.Halt as e:assert 'Unmatched media' in str(e)
+ else:raise AssertionError('Missing key accepted')
+ dst['assets'].append(entry(sha))
+ src['screens'].append(dict(id='s3',name='Screen 3',playlist='p1',rules=[dict(playlist='p2',start=str(i+10)+':00',end=str(i+11)+':00',days=[1]) for i in range(6)]))
+ for i in range(21):src['playlists'].append(dict(id=uid(),name='List '+str(i),items=[dict(asset='img',seconds=5)]))
+ for attempt in range(2):
+  syn=s.Sync(src,dst,MetadataOnly());syn.plan(True);syn.run()
+  assert len(dst['screens'])==4 and len(dst['playlists'])==23 and dst['screens'][0]==original
+  assert len(dst['screens'][-1]['rules'])==6 and dst['playlists'][0]['items'][0]['asset']==dst['assets'][1]['id']
+  if attempt:assert syn.writes==0
+ print('Metadata-only test passed')

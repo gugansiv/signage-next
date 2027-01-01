@@ -35,7 +35,9 @@ def label(name,key):
 
 class Direct(request.HTTPRedirectHandler):
     def redirect_request(self,*a): return None
-fetch=request.build_opener(request.ProxyHandler({}),Direct()).open
+client=request.build_opener(request.ProxyHandler({}),Direct())
+client.addheaders=[('User-Agent','LigeraStudio-WorkspaceSync/1.1'),('Accept','*/*')]
+fetch=client.open
 def transfer(url,key,body=None,mime=None):
     u=parse.urlsplit(url)
     ok=(u.netloc==parse.urlsplit(HOST).netloc and u.path=='/api/media-file'
@@ -211,15 +213,24 @@ class Sync:
         need(subset(data,row),'Cloud did not retain expected fields: '+ascii(label_id))
         self.mapping[src['id']]=ident
         return row
-    def plan(self):
+    def plan(self,reuse=False):
         need(self.w.get('mediaStorage')=='r2','Cloud storage not ready.')
-        print('Comparing actual file contents. This can take several minutes.')
+        self.reuse=reuse
+        if reuse:
+            print('Reusing only cloud records with exact content-derived import keys. Remote bytes not rechecked.')
+        else:
+            print('Comparing actual file contents. This can take several minutes.')
+        self.by_path={}
         for a in self.w['assets']:
             if a.get('storage')=='r2':
                 need(a['path'].startswith(self.prefix),'Unexpected cloud path.')
-                sha=self.api.verify(a)
-                self.cache.setdefault((sha,a['mime']),[]).append(a)
+                need(a['path'] not in self.by_path,'Ambiguous duplicate storage key.')
+                self.by_path[a['path']]=a
+                if not reuse:
+                    sha=self.api.verify(a)
+                    self.cache.setdefault((sha,a['mime']),[]).append(a)
         total=0
+        missing=[]
         for a in self.src['assets']:
             if a['mime'] in ('text/html','text/plain'):continue
             need(a['mime'] in EXT,'Unsupported media type '+a['mime'])
@@ -228,15 +239,28 @@ class Sync:
             size=p.stat().st_size
             self.files[a['id']]=(p,sha,size)
             if not self.match(a):
+                if reuse:
+                    missing.append(ascii(a['name']))
+                    continue
                 need(0<size<=(100000000 if self.w.get('workerUploadLimit',True) else 250*1024*1024),
                      'File outside upload size limit: '+ascii(a['name']))
                 total+=size
+        if reuse:
+            print('Matched by import key:',len(self.files)-len(missing),'of',len(self.files))
+            need(not missing,'No changes. Unmatched media or validity differences: '+', '.join(missing[:6])+'. Run without --reuse-imported to compare downloads.')
         print('New media estimate: %.2f MB'%(total/1e6))
         print('Cloud records previously managed by this installation:',len(self.owned))
         print('Do not remove the ID mapping:',self.log)
     def match(self,a):
         candidates=self.cache.get((self.files[a['id']][1],a['mime']),[])
         previous=self.prefix+str(uuid.uuid5(uuid.UUID(self.dest),'ligera-import:'+self.files[a['id']][1]))+'.'+EXT[a['mime']]
+        if self.reuse:
+            newer=self.prefix+str(uuid.uuid5(uuid.UUID(self.dest),self.scope+a['id']+self.files[a['id']][1]))+'.'+EXT[a['mime']]
+            for path in (newer,previous):
+                c=self.by_path.get(path)
+                if c and c['mime']==a['mime'] and all((c.get(k) or '')==(a.get(k) or '') for k in ('category','from','until')):
+                    return c
+            return None
         for c in candidates:
             if c['path']==previous and all((c.get(k) or '')==(a.get(k) or '') for k in ('category','from','until')):return c
             if all((c.get(k) or '')==(a.get(k) or '') for k in ('name','category','from','until')):return c
@@ -255,6 +279,7 @@ class Sync:
                 if row:
                     self.mapping[a['id']]=row['id']
                     continue
+                need(not self.reuse,'Cloud media mapping changed. Stopping without uploading.')
                 p,sha,size=self.files[a['id']]
                 key=self.prefix+str(uuid.uuid5(uuid.UUID(self.dest),self.scope+a['id']+sha))+'.'+EXT[mime]
                 row=next((x for x in self.w['assets'] if x.get('path')==key),None)
@@ -351,6 +376,8 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--source',required=True,type=uuid.UUID)
     parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--reuse-imported',action='store_true',help='Require all binary assets to have exact prior import keys. No media transfers.')
+    parser.add_argument('--destination',type=uuid.UUID)
     args=parser.parse_args()
     need(os.getuid()!=0,'Run as your Ubuntu login, without sudo on python3.')
     need(subprocess.run(['sudo','-v']).returncode==0,'Docker access requires sudo.')
@@ -360,9 +387,10 @@ def main():
         need(a['studio']==str(args.source),'The local business does not match the selected Ubuntu media folder.')
         summary('Local',a)
         b=cloud.login()
+        need(not args.destination or str(args.destination)==b['studio'],'Wrong cloud workspace.')
         summary('Cloud before',b)
         sync=Sync(a,b,cloud)
-        sync.plan()
+        sync.plan(args.reuse_imported)
         if not args.apply:
             print('Preview only. No media or workspace changes.')
             return
@@ -376,6 +404,6 @@ def main():
 if __name__=='__main__':
     try:main()
     except Halt as e:sys.exit('Stopped: '+str(e))
-    except error.HTTPError as e:sys.exit('Media HTTP '+str(e.code)+' - keep originals and retry after resolving the error.')
+    except error.HTTPError as e:sys.exit('Media HTTP '+str(e.code)+' Ray '+str(e.headers.get('cf-ray','unavailable'))+' - keep originals and retry after resolving the error.')
     except (KeyboardInterrupt,EOFError):sys.exit('Interrupted. Keep the ID mapping and rerun.')
     except Exception as e:sys.exit('Stopped at line '+str(__import__('traceback').extract_tb(e.__traceback__)[-1].lineno)+': '+type(e).__name__+'. Keep originals and ID mapping.')
